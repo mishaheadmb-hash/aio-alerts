@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AIO alerts → Telegram. One run = one check.  python3 run.py config.json secrets.json [--dry] [--force-daily]
 Data: AIO pivot (cohort/event), Facebook\\Ads (Meta tab, today), Facebook\\AdAccounts (bans).
-State: pinned message in head chat (MAS1: JSON)."""
+State: pinned message in head chat (MAS2 -> aio_state.json). v7: buyer Q&A via bot menu, answered by the hourly run."""
 import json, sys, time, math, re, urllib.request, urllib.parse, datetime as dt
 from zoneinfo import ZoneInfo
 
@@ -129,6 +129,7 @@ def pois_le(k, e):
 
 def money(x):
     x = x or 0
+    if x < 0: return '−' + money(-x)
     return f"${x/1000:.1f}k".replace('.', ',') if abs(x) >= 10000 else f"${x:,.0f}".replace(',', ' ')
 def pct(x): return f"{x:+.0f}%"
 def esc(s): return (s or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
@@ -248,13 +249,12 @@ def match_buyer(username, fullname):
     hits = [n for ln, n in names.items() if ' ' not in ln and len(ln) >= 3 and ln in words]
     return hits[0] if len(hits) == 1 else None
 
-def discover_chats():
+def discover_chats(upd):
     chats = S.setdefault('chats', {}); unm = S.setdefault('unmatched', {})
     for k, v in list(chats.items()):
         if not isinstance(v, list): chats[k] = [v]
     known = {str(x) for v in chats.values() for x in v} | set(HEADS)
-    r = tg('getUpdates')
-    for u in r.get('result', []):
+    for u in upd:
         m = u.get('message') or {}
         fr = m.get('from') or {}; ch = m.get('chat') or {}
         if ch.get('type') != 'private' or fr.get('is_bot') or str(ch.get('id')) == str(CFG['head_chat']): continue
@@ -900,6 +900,438 @@ def weekly_reports(co_all):
     bad = sorted([(b / c, prof, c, b, sp, own) for prof, (c, b, sp, own) in P.items() if c >= 5 and b / c >= 0.5], key=lambda z: (-z[3], -z[0]))[:10]
     if bad: send_head("🏦 <b>Профілі з найвищим бан-рейтом</b> (кабінети з витратами за тиждень)\n" + '\n'.join(f"• «{esc(prof)}» — забанено {b} з {c} ({r*100:.0f}%) · {money(sp)} · {esc(', '.join(sorted(own))[:40])}" for r, prof, c, b, sp, own in bad))
 
+
+# ================= v7: buyer Q&A (answered by the hourly run) =================
+QBTN = {'📊 Моя статистика': 'stat', '📉 Чому я в мінусі': 'minus', '🏆 Топ офери': 'offers', '🌍 Топ гео': 'geo',
+        '🖼 Мої креативи': 'creos', '🔥 Що зливає зараз': 'now', '💡 Що запустити / вимкнути': 'launch',
+        '⚖️ Беззбиткова CPL': 'be', '🏅 Моє місце в команді': 'rank', '🏦 Мої кабінети': 'accs'}
+MENU_ROWS = [['📊 Моя статистика', '📉 Чому я в мінусі'], ['🏆 Топ офери', '🌍 Топ гео'], ['🖼 Мої креативи', '🔥 Що зливає зараз'],
+             ['💡 Що запустити / вимкнути', '⚖️ Беззбиткова CPL'], ['🏅 Моє місце в команді', '🏦 Мої кабінети']]
+QCMD = {'stat': 'stat', 'minus': 'minus', 'offers': 'offers', 'geo': 'geo', 'creos': 'creos', 'now': 'now', 'launch': 'launch',
+        'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start'}
+QKW = [('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
+       ('be', ['беззбит', 'безубыт', 'ціна рег', 'вартість рег', 'cpl']), ('creos', ['крео', 'креатив']), ('offers', ['офер', 'оффер', 'offer']),
+       ('geo', ['гео', 'geo', 'країн', 'стран']), ('now', ['злива', 'слива', 'зараз', 'сейчас']), ('rank', ['місце', 'место', 'рейтинг']),
+       ('accs', ['кабінет', 'кабинет', 'бан', 'акк', 'баланс']), ('stat', ['стат', 'roi', 'рой', 'профіт', 'профит'])]
+QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мінусі'), ('offers', 'Топ офери'), ('geo', 'Топ гео'), ('creos', 'Мої креативи'),
+         ('now', 'Що зливає зараз'), ('launch', 'Що запустити / вимкнути'), ('be', 'Беззбиткова CPL по гео'), ('rank', 'Моє місце в команді'),
+         ('accs', 'Мої кабінети'), ('menu', 'Меню')]
+QOUT = []   # (chat, text, with_keyboard)
+KB = json.dumps({'keyboard': [[{'text': t} for t in r] for r in MENU_ROWS], 'resize_keyboard': True, 'is_persistent': True}, ensure_ascii=False)
+MENU_TXT = ("🤖 <b>Питай бота про свою статистику</b>\nНатисни кнопку внизу або напиши питання своїми словами (наприклад «чому я в мінусі», «топ гео»).\n"
+            "⏱ Відповідь приходить з найближчою щогодинною перевіркою — до години.\n\n"
+            "📊 статистика: факт / з дольотами / прогноз\n📉 чому в мінусі: де втрачаєш і чому (дорога рега, approve, слабкий офер)\n"
+            "🏆 / 🌍 твої та командні топ-офери й гео\n🖼 креативи: що тягне, що зливає\n🔥 пачки, що зливають сьогодні\n"
+            "💡 що запустити / вимкнути\n⚖️ беззбиткова ціна реги по гео\n🏅 твоє місце в команді\n🏦 кабінети: бани, оплата, баланс")
+
+def fetch_updates():
+    """getUpdates from stored offset; hourly runs advance the offset, --daily/--dry only peek"""
+    peek = DRY or '--daily' in sys.argv
+    import os
+    if DRY and os.environ.get('QA_TEST'):      # dry-run test: "young:minus,HEAD:stat"
+        S.setdefault('upd', 0); fake = []
+        for i, it in enumerate(os.environ['QA_TEST'].split(',')):
+            who, q = it.split(':', 1)
+            if who == 'HEAD': cid = CFG['head_chat']
+            else: cid = 900000 + i; S.setdefault('chats', {}).setdefault(who, []).append(cid)
+            fake.append({'update_id': 10 ** 9 + i, 'message': {'chat': {'id': cid, 'type': 'private'}, 'from': {'id': cid}, 'date': int(NOW.timestamp()), 'text': q}})
+        return fake
+    off = S.get('upd'); res = []
+    for _ in range(5):
+        r = tg('getUpdates', offset=(off + 1) if off is not None else None, limit=100, timeout=0)
+        batch = r.get('result') or []
+        res += batch
+        if len(batch) < 100 or peek: break
+        off = max(u['update_id'] for u in batch)
+    return res
+
+def parse_q(text, head):
+    t = (text or '').strip()
+    if not t: return None, None
+    if t in QBTN: return QBTN[t], None
+    arg = None
+    if t.startswith('/'):
+        parts = t[1:].split(None, 1); cmd = parts[0].split('@')[0].lower()
+        if cmd in QCMD:
+            if head and len(parts) > 1: arg = parts[1].strip()
+            return QCMD[cmd], arg
+    low = t.lower()
+    if head:
+        names = {n.lower(): n for n in BUY}
+        for w in re.split(r'[\s,.!?:;]+', low):
+            if w in names: arg = names[w]
+    for k, kws in QKW:
+        if any(w in low for w in kws): return k, arg
+    return 'unknown', arg
+
+class QD:
+    """lazily computed data for answers"""
+    def __init__(s, ads, ads2, accs): s.ads, s.ads2, s.accs = ads, ads2, accs; s._c = None; s._e = None
+    def cohort(s):
+        if s._c is not None: return s._c
+        a = TODAY - dt.timedelta(days=7)
+        L = pivot(str(a), str(TODAY), False, ['campaign_owner_uuid', 'campaign_uuid', 'destination_uuids[1]', 'created_at_day'])
+        names = campaign_names()
+        grp = {}
+        for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_3']), []).append(v)
+        A, C, D = {}, {}, {}
+        for (o, c, day), rows in grp.items():
+            n = OW.get(o)
+            if n not in BUY: continue
+            d = dt.date.fromisoformat(day); age = (TODAY - d).days
+            has = lambda v: gm(v, 'r') or gm(v, 'p') or gm(v, 'rev')
+            real = [v for v in rows if (v['group_2'] in DM and DM[v['group_2']][0] != 'IGN') or (v['group_2'] not in DM and has(v))]
+            pure_ms = sum(gm(v, 'ms') for v in rows if v['group_2'] not in DM and not has(v))
+            R = sum(gm(v, 'r') for v in real)
+            cn = names.get(c, '') or '?'; gg = geo_of(cn) or '?'
+            items = []
+            for v in real:
+                sh = gm(v, 'r') / R if R else 1 / len(real)
+                of = DM[v['group_2']][0] if v['group_2'] in DM else '?'
+                items.append((of, gm(v, 'ms') + pure_ms * sh, gm(v, 'r'), gm(v, 'p'), gm(v, 'rev') * factor(v['group_2'], age), gm(v, 'rev')))
+            if not real and pure_ms: items.append(('?', pure_ms, 0, 0, 0, 0))
+            for of, ms, r, p, rf, rv in items:
+                xs = [D.setdefault(n, {}).setdefault(d, [0] * 5)]
+                if d < TODAY: xs += [A.setdefault((n, gg, of), [0] * 5), C.setdefault((n, cn), [0] * 5)]
+                for x in xs:
+                    x[0] += ms; x[1] += r; x[2] += p; x[3] += rf; x[4] += rv
+        s._c = (A, C, D); return s._c
+    def event(s):
+        if s._e is not None: return s._e
+        E = {}
+        for v in pivot(str(TODAY - dt.timedelta(days=7)), str(TODAY), True, ['campaign_owner_uuid', 'created_at_day']):
+            n = OW.get(v['group_0'])
+            if n not in BUY: continue
+            x = E.setdefault(n, {}).setdefault(dt.date.fromisoformat(v['group_1']), [0, 0]); x[0] += gm(v, 'ms'); x[1] += gm(v, 'rev')
+        s._e = E; return E
+
+def _sum(vals, k=5):
+    out = [0] * k
+    for x in vals:
+        for i in range(k): out[i] += x[i]
+    return out
+
+def _who(n): return esc(n) if n else 'команда'
+
+def q_stat(qd, n):
+    A, C, D = qd.cohort(); E = qd.event()
+    who = [n] if n else list(BUY)
+    y = TODAY - dt.timedelta(days=1)
+    out = [f"📊 <b>Статистика · {_who(n)}</b>", "<i>ROI: факт / з дольотами / прогноз · CPL · approve</i>"]
+    for lab, days in [('сьогодні', [TODAY]), ('учора', [y]), ('7 днів', [TODAY - dt.timedelta(days=i) for i in range(1, 8)])]:
+        c = _sum([D.get(b, {}).get(d, [0] * 5) for b in who for d in days])
+        e = _sum([E.get(b, {}).get(d, [0, 0]) for b in who for d in days], 2)
+        ms = c[0] or e[0]
+        if not ms: out.append(f"{lab}: витрат немає"); continue
+        out.append(f"<b>{lab}</b> {money(ms)}: {pct(roi(c[4], ms))} / {pct(roi(e[1], ms))} / <b>{pct(roi(c[3], ms))}</b>"
+                   + (f" · ${ms/c[1]:.2f} · {c[2]/c[1]*100:.1f}%" if c[1] else '') + f" · профіт (прогноз) {money(c[3]-ms)}")
+    return out
+
+def _top(qd, n, idx, title):
+    A, C, D = qd.cohort()
+    agg, team = {}, {}
+    for (b, gg, of), x in A.items():
+        k = gg if idx == 'geo' else of
+        if k == '?': continue
+        if n is None or b == n:
+            a = agg.setdefault(k, [0] * 5)
+            for i in range(5): a[i] += x[i]
+        t = team.setdefault(k, [0] * 5)
+        for i in range(5): t[i] += x[i]
+    out = [f"{title} · {_who(n)} <i>(кліки за 7 днів, прогноз з дольотами)</i>"]
+    if n:
+        mine = sorted([(x[3] - x[0], k, x) for k, x in agg.items() if x[0] >= 100], reverse=True)
+        if mine:
+            out.append("\n<b>Твої</b> (за профітом)")
+            out += [f"{'🟢' if pf >= 0 else '🔴'} {esc(k)} — {money(x[0])} · ROI <b>{pct(roi(x[3], x[0]))}</b> · CPL ${x[0]/max(x[1],1):.2f} · approve {x[2]/max(x[1],1)*100:.1f}%" for pf, k, x in mine[:7]]
+        else: out.append("У тебе за 7 днів немає даних із витратами від $100.")
+    tl = sorted([(roi(x[3], x[0]), k, x) for k, x in team.items() if x[0] >= 1000], reverse=True)
+    out.append("\n<b>Найкращі по команді</b> (від $1000 витрат)")
+    out += [f"🏆 {esc(k)} — ROI <b>{pct(r)}</b> · {money(x[0])} · CPL ${x[0]/max(x[1],1):.2f} · approve {x[2]/max(x[1],1)*100:.1f}%" for r, k, x in tl[:7]]
+    if idx == 'geo':
+        combos = {}
+        for (b, gg, of), x in A.items():
+            if gg == '?' or of == '?': continue
+            t = combos.setdefault((gg, of), [0] * 5)
+            for i in range(5): t[i] += x[i]
+        cl = sorted([(roi(x[3], x[0]), k, x) for k, x in combos.items() if x[0] >= 1000], reverse=True)[:5]
+        if cl: out += ["\n<b>Найкращі звʼязки гео × офер</b>"] + [f"• {g} · {esc(o)} — ROI {pct(r)} · {money(x[0])}" for r, (g, o), x in cl]
+    return out
+
+CAUSE = {'offer': 'звʼязки, які в мінусі в усієї команди (офер/гео)', 'cpl': 'дорогі реги', 'appr': 'низький approve',
+         'both': 'дорогі реги + низький approve', 'var': 'просадка при нормальних CPL і approve', 'data': 'мало даних для порівняння'}
+def _diag(n, gg, of, x, T):
+    """compare with the team (without this buyer): same geo × offer → same offer (all geos) → same geo"""
+    cpl = x[0] / max(x[1], 1); ap = x[2] / max(x[1], 1)
+    lvls = [('', lambda g, o: g == gg and o == of)] if gg != '?' and of != '?' else []
+    if of != '?': lvls.append((f' на {of} (усі гео)', lambda g, o: o == of))
+    if gg != '?': lvls.append((f' на {gg} (усі офери)', lambda g, o: g == gg))
+    for lab, f in lvls:
+        tm = _sum([t for k, t in T.items() if f(*k)])
+        tm = [tm[i] - x[i] for i in range(5)]
+        if tm[1] >= 30 and tm[0] >= 300: break
+    else:
+        be, _g = be_for(n, gg if gg != '?' else '')
+        if be and x[1] >= 20:
+            if cpl > 1.1 * be[0]: return 'cpl', f"у команди немає даних для порівняння, але рега ${cpl:.2f} дорожча за твою беззбиткову ${be[0]:.2f}"
+            if ap < 0.85 * be[2]: return 'appr', f"у команди немає даних для порівняння, але approve {ap*100:.1f}% нижчий за твій звичний {be[2]*100:.1f}%"
+        return 'data', "у команди мало даних для порівняння, а твої CPL і approve у звичних межах"
+    tcpl, tap, troi = tm[0] / tm[1], tm[2] / tm[1], roi(tm[3], tm[0])
+    if troi <= -10: return 'offer', f"у команди{lab} теж мінус (ROI {pct(troi)}) — слабкий офер/гео, не твоя помилка"
+    hi, lo = cpl > 1.15 * tcpl, ap < 0.85 * tap
+    if hi and lo: return 'both', f"реги дорожчі (${cpl:.2f} проти ${tcpl:.2f}) і approve нижчий ({ap*100:.1f}% проти {tap*100:.1f}%) за команду{lab}"
+    if hi: return 'cpl', f"дорога рега: ${cpl:.2f} проти ${tcpl:.2f} у команди{lab} → креативи / аудиторія / плейсменти"
+    if lo: return 'appr', f"низький approve: {ap*100:.1f}% проти {tap*100:.1f}% у команди{lab} → якість трафіку (вік, плейсменти), прелендинг"
+    return 'var', f"CPL і approve на рівні команди{lab} (${tcpl:.2f} · {tap*100:.1f}%) — розкид або ще не долетіло"
+
+def _minus_buyer(A, C, n, T):
+    tot = _sum([x for (b, g, o), x in A.items() if b == n])
+    loss = sorted([(x[3] - x[0], g, o, x) for (b, g, o), x in A.items() if b == n and x[0] >= 50 and x[3] < x[0]])
+    causes = {}; lines = []
+    for pf, g, o, x in loss[:6]:
+        k, why = _diag(n, g, o, x, T)
+        causes[k] = causes.get(k, 0) - pf
+        lines.append(f"🔴 <b>{esc(g if g != '?' else 'гео ?')} · {esc(o if o != '?' else 'офер ?')}</b> — {money(x[0])}, ROI {pct(roi(x[3], x[0]))}, втрати {money(-pf)}\n   ↳ {why}")
+    main = max(causes.items(), key=lambda kv: kv[1])[0] if causes else None
+    return tot, loss, lines, main
+
+def q_minus(qd, n):
+    A, C, D = qd.cohort()
+    T = {}
+    for (b, g, o), x in A.items():
+        t = T.setdefault((g, o), [0] * 5)
+        for i in range(5): t[i] += x[i]
+    if not n:
+        rows = []
+        for b in BUY:
+            tot, loss, lines, main = _minus_buyer(A, C, b, T)
+            if tot[0] >= 300 and tot[3] < tot[0]: rows.append((tot[3] - tot[0], b, tot, main))
+        out = ["📉 <b>Хто в мінусі за 7 днів і чому</b> <i>(прогноз з дольотами)</i>"]
+        out += [f"{'👶 ' if b.lower() in NEWB else ''}<b>{esc(b)}</b> — {money(t[0])} · ROI {pct(roi(t[3], t[0]))} · втрати {money(-pf)} · головне: {CAUSE.get(m, '—')}" for pf, b, t, m in sorted(rows)[:15]]
+        if len(out) == 1: out.append("Ніхто з баєрів (від $300 витрат) не в мінусі 🎉")
+        out.append("\n<i>Деталі по баєру: /minus імʼя</i>")
+        return out
+    tot, loss, lines, main = _minus_buyer(A, C, n, T)
+    out = [f"📉 <b>Чому в мінусі · {esc(n)}</b> <i>(кліки за 7 днів, прогноз з дольотами)</i>"]
+    if not tot[0]: return out + ["За 7 днів витрат немає."]
+    out.append(f"Разом: {money(tot[0])} · ROI <b>{pct(roi(tot[3], tot[0]))}</b> · профіт {money(tot[3]-tot[0])}")
+    td = D.get(n, {}).get(TODAY); yd = D.get(n, {}).get(TODAY - dt.timedelta(days=1))
+    for lab, x in [('учора', yd), ('сьогодні', td)]:
+        if x and x[0]: out.append(f"{lab}: {money(x[0])} · ROI факт {pct(roi(x[4], x[0]))} / прогноз {pct(roi(x[3], x[0]))}")
+    if tot[3] >= tot[0]: out.append("\n✅ За 7 днів ти в плюсі. Нижче — місця, де все ж втрачаєш:")
+    if main: out.append(f"\n🎯 <b>Головна причина втрат: {CAUSE[main]}</b>")
+    if lines: out += ["", "<b>Де втрачаєш</b> (гео × офер)"] + lines
+    else: out.append("Мінусових звʼязок гео × офер (від $50) немає 👍")
+    camps = sorted([(x[3] - x[0], c, x) for (b, c), x in C.items() if b == n and x[0] >= 100 and x[3] < x[0]])[:4]
+    if camps: out += ["", "<b>Найбільші мінусові кампанії</b>"] + [f"• {esc(c[:60])} — {money(x[0])} · ROI {pct(roi(x[3], x[0]))} · CPL ${x[0]/max(x[1],1):.2f} · {x[2]} пок." for pf, c, x in camps]
+    tip = {'cpl': "👉 Онови креативи й перевір аудиторію/плейсменти — рега дорожча, ніж у колег на тих самих звʼязках.",
+           'appr': "👉 Реги є, але не купують: перевір вік/стать, плейсменти (Audience Network), прелендинг; порівняй із колегами на тому ж гео.",
+           'both': "👉 Звʼязка не тягне ні по ціні, ні по якості — переглянь сетап або перенеси бюджет у звʼязки з плюсом (кнопка 💡).",
+           'offer': "👉 Ці звʼязки в мінусі в усієї команди — краще перенести бюджет у те, що працює (кнопки 🌍 і 💡).",
+           'var': "👉 Показники нормальні — дай звʼязці ще 1–2 дні, покупки можуть долетіти."}.get(main)
+    if tip: out += ["", tip]
+    return out
+
+def q_creos(qd, n):
+    ag = {}
+    for x in qd.ads2:
+        b = (x.get('owner') or {}).get('name')
+        if b not in BUY or (n and b != n): continue
+        k = (b, ((x.get('facebook_adset') or {}).get('name') or '?').strip(), ((x.get('_identity') or {}).get('name') or '?').strip())
+        a = ag.setdefault(k, [0, 0, 0, 0]); a[0] += x.get('spend') or 0; a[1] += mv(x, 'r'); a[2] += mv(x, 'p'); a[3] += mv(x, 'rev')
+    lab = lambda k: (f"{esc(k[0])}: " if not n else '') + f"<b>{esc(k[1][:40])}</b> · №{esc(k[2][:30])}"
+    good = sorted([(a[3] - a[0], k, a) for k, a in ag.items() if a[2] >= 1 and a[3] > a[0]], reverse=True)[:(10 if not n else 6)]
+    bad = sorted([(a[3] - a[0], k, a) for k, a in ag.items() if a[0] >= 40 and a[3] < a[0]])[:(10 if not n else 6)]
+    out = [f"🖼 <b>Креативи · {_who(n)}</b> <i>(учора + сьогодні, факт без дольотів)</i>"]
+    if good: out += ["\n🟢 <b>Тягнуть</b>"] + [f"• {lab(k)} — {money(a[0])} · {a[2]} пок. · ROI {pct(roi(a[3], a[0]))}" for pf, k, a in good]
+    if bad:
+        out.append("\n🔴 <b>Зливають</b>")
+        for pf, k, a in bad:
+            be, gg = be_for(k[0], k[1])
+            cpl = a[0] / a[1] if a[1] else None
+            note = (f" · CPL ${cpl:.2f}" + (f" (беззбиткова ${be[0]:.2f}{' — може долетіти' if cpl <= TH['be_lo'] * be[0] else ''})" if be else '')) if cpl else ' · 0 рег'
+            out.append(f"• {lab(k)} — {money(a[0])} · {a[2]} пок.{note}")
+    if not good and not bad: out.append("Немає креативів із витратами від $40 за учора й сьогодні.")
+    out.append("\n<i>Повний розбір із перезапусками — щоранку о 9:30.</i>")
+    return out
+
+def q_now(qd, n):
+    ag = {}
+    for x in qd.ads:
+        b = (x.get('owner') or {}).get('name')
+        if b not in BUY or (n and b != n): continue
+        k = (b, ((x.get('facebook_adset') or {}).get('name') or '?').strip())
+        a = ag.setdefault(k, [0, 0, 0, 0, ((x.get('facebook_campaign') or {}).get('name') or '')])
+        a[0] += x.get('spend') or 0; a[1] += mv(x, 'r'); a[2] += mv(x, 'p'); a[3] += mv(x, 'rev')
+    out = [f"🔥 <b>Сьогодні до {LNOW:%H:%M} · {_who(n)}</b> <i>(факт, покупки ще долітатимуть)</i>"]
+    if not n:
+        per = {}
+        for (b, k), a in ag.items():
+            p = per.setdefault(b, [0, 0, 0, 0])
+            for i in range(4): p[i] += a[i]
+        rows = sorted([(a[3] - a[0], b, a) for b, a in per.items() if a[0] >= 50])
+        out += [f"{'🔴' if pf < 0 else '🟢'} <b>{esc(b)}</b> — {money(a[0])} · {a[1]} рег · {a[2]} пок. · ROI {pct(roi(a[3], a[0]))}" for pf, b, a in rows[:20]]
+        return out
+    rows = sorted([(a[3] - a[0], k[1], a) for k, a in ag.items() if a[0] >= 30])
+    if not rows: return out + ["Пачок із витратами від $30 сьогодні немає."]
+    for pf, k, a in rows[:8]:
+        be, gg = be_for(n, a[4] + ' ' + k)
+        cpl = a[0] / a[1] if a[1] else None
+        st = '🔴' if pf < 0 and (not cpl or not be or cpl > be[0]) else '🟡' if pf < 0 else '🟢'
+        out.append(f"{st} <b>{esc(k[:45])}</b> — {money(a[0])} · {a[1]} рег" + (f" · CPL ${cpl:.2f}" if cpl else '') + (f" (беззб. ${be[0]:.2f})" if be else '') + f" · {a[2]} пок. · ROI {pct(roi(a[3], a[0]))}")
+    out.append("\n🔴 рега дорожча за беззбиткову або регів нема · 🟡 мінус, але рега дешева — покупки можуть долетіти")
+    return out
+
+def q_launch(qd, n):
+    A, C, D = qd.cohort()
+    A4 = {k: x[:4] for k, x in A.items() if k[1] != '?' and k[2] != '?'}
+    if n:
+        r = recommendations(n, A4)
+        return [f"💡 <b>Що запустити / вимкнути · {esc(n)}</b> <i>(кліки за 7 днів, прогноз з дольотами)</i>"] + (r or ["Чітких рекомендацій немає: даних замало (потрібно від $150–300 на звʼязку)."])
+    T = team_combos(A4); tot = sum(t[0] for t in T.values()) or 1
+    under = sorted([(roi(t[3], t[0]), g, o, t) for (g, o), t in T.items() if t[0] >= 800 and roi(t[3], t[0]) >= 30 and t[0] / tot < 0.05], reverse=True)[:6]
+    over = sorted([(roi(t[3], t[0]), g, o, t) for (g, o), t in T.items() if t[0] >= 2000 and roi(t[3], t[0]) <= -15])[:6]
+    out = ["💡 <b>Команда: що масштабувати / що різати</b> <i>(кліки за 7 днів)</i>"]
+    if under: out += ["🔼 <b>Недовкладаємо</b>"] + [f"• {g} · {esc(o)} — ROI {pct(r)}, {money(t[0])} ({t[0]/tot*100:.1f}% бюджету)" for r, g, o, t in under]
+    if over: out += ["🔽 <b>Перевкладаємо</b>"] + [f"• {g} · {esc(o)} — ROI {pct(r)}, {money(t[0])}" for r, g, o, t in over]
+    return out
+
+def q_be(qd, n):
+    if not n:
+        out = ["⚖️ <b>Беззбиткова CPL по баєрах</b> <i>(кліки D-10…D-4, з дольотами)</i>"]
+        out += [f"<b>{esc(b)}</b> — CPL ${v[0]:.2f} · CPA ${v[1]:.0f} · approve {v[2]*100:.1f}%" for b, v in sorted((S.get('be') or {}).items()) if b in BUY]
+        return out
+    g = (S.get('beg') or {}).get(n) or {}; o = (S.get('be') or {}).get(n)
+    out = [f"⚖️ <b>Беззбиткова ціна реги · {esc(n)}</b> <i>(твої кліки D-10…D-4, з дольотами до 30 днів)</i>",
+           "<i>Рега дешевша за беззбиткову → тримай, навіть якщо ROI зараз у мінусі</i>"]
+    today = {}
+    for x in qd.ads:
+        if (x.get('owner') or {}).get('name') != n: continue
+        gg = geo_of(((x.get('facebook_campaign') or {}).get('name') or '') + ' ' + ((x.get('facebook_adset') or {}).get('name') or ''))
+        t = today.setdefault(gg, [0, 0]); t[0] += x.get('spend') or 0; t[1] += mv(x, 'r')
+    for gg, v in sorted(g.items(), key=lambda kv: kv[0]):
+        t = today.get(gg)
+        now = f" · сьогодні ${t[0]/t[1]:.2f} {'✅' if t[0]/t[1] <= v[0] else '⚠️'}" if t and t[1] >= 5 else ''
+        out.append(f"<b>{esc(gg)}</b> — до <b>${v[0]:.2f}</b> за регу · CPA ${v[1]:.0f} · approve {v[2]*100:.1f}%{now}")
+    if o: out.append(f"<b>У середньому</b> — ${o[0]:.2f} · CPA ${o[1]:.0f} · approve {o[2]*100:.1f}%")
+    if len(out) == 2: out.append("Замало даних (потрібно від 50 рег і 5 покупок за D-10…D-4).")
+    return out
+
+def q_rank(qd, n):
+    A, C, D = qd.cohort()
+    per = {}
+    for (b, g, o), x in A.items():
+        p = per.setdefault(b, [0] * 5)
+        for i in range(5): p[i] += x[i]
+    rows = sorted([(x[3] - x[0], b, x) for b, x in per.items() if x[0] >= 300], reverse=True)
+    tt = _sum([x for _, _, x in rows])
+    out = [f"🏅 <b>Рейтинг за профітом</b> <i>(кліки за 7 днів, прогноз з дольотами)</i>", f"Команда: {money(tt[0])} · ROI {pct(roi(tt[3], tt[0]))}"]
+    if not n:
+        out += [f"{i}. {'👶 ' if b.lower() in NEWB else ''}<b>{esc(b)}</b> — {money(pf)} · ROI {pct(roi(x[3], x[0]))} · {money(x[0])}" for i, (pf, b, x) in enumerate(rows[:20], 1)]
+        return out
+    pos = next((i for i, (pf, b, x) in enumerate(rows, 1) if b == n), None)
+    if not pos: return out + ["У тебе за 7 днів менше $300 витрат — у рейтинг не потрапляєш."]
+    pf, _, x = rows[pos - 1]
+    out.append(f"\nТи <b>{pos}-й із {len(rows)}</b>: профіт {money(pf)} · ROI {pct(roi(x[3], x[0]))} · {money(x[0])}")
+    if pos > 3: out.append(f"До топ-3 не вистачає {money(rows[2][0] - pf)} профіту")
+    if pos > 1: out.append(f"До наступного місця — {money(rows[pos - 2][0] - pf)}")
+    return out
+
+def q_accs(qd, n):
+    per = {}
+    for a in qd.accs:
+        b = (a.get('owner') or {}).get('name')
+        if b not in BUY or (n and b != n): continue
+        st = (a.get('status') or {}).get('status'); t = kyiv(a.get('suspended_at') or '')
+        p = per.setdefault(b, {'act': 0, 'ban24': [], 'uns': [], 'low': []})
+        nm = (a.get('_identity') or {}).get('name') or str(a.get('facebook_id'))
+        if st == 'Active': p['act'] += 1
+        if st == 'Disabled' and t and (LNOW - t).total_seconds() < 86400:
+            p['ban24'].append(f"{esc(nm)} · {t:%d.%m %H:%M} · {esc((a.get('facebook_disable_reason') or {}).get('status') or 'причина не вказана')}")
+        if st == 'Unsettled': p['uns'].append(esc(nm))
+        if st == 'Active' and a.get('facebook_is_prepay_account'):
+            try: bal = float(a.get('facebook_balance') or 0)
+            except Exception: bal = None
+            day = (a.get('spend') or 0) / 2
+            if bal is not None and day >= 30 and bal < day: p['low'].append(f"{esc(nm)} — ${bal:.0f} при ~{money(day)}/день")
+    if not n:
+        out = ["🏦 <b>Кабінети по команді</b> (за добу)"]
+        out += [f"<b>{esc(b)}</b> — активних {p['act']} · банів {len(p['ban24'])}" + (f" · Unsettled {len(p['uns'])}" if p['uns'] else '') + (f" · мало балансу {len(p['low'])}" if p['low'] else '')
+                for b, p in sorted(per.items(), key=lambda kv: -len(kv[1]['ban24'])) if p['ban24'] or p['uns'] or p['low']][:25]
+        return out
+    p = per.get(n)
+    if not p: return [f"🏦 <b>Кабінети · {esc(n)}</b>", "Не бачу твоїх кабінетів із витратами за учора/сьогодні."]
+    out = [f"🏦 <b>Кабінети · {esc(n)}</b>", f"Активних із витратами: {p['act']}"]
+    out.append(f"🚫 Банів за добу: {len(p['ban24'])}" + ('\n' + '\n'.join('• ' + x for x in p['ban24'][:12]) if p['ban24'] else ''))
+    if p['uns']: out.append("💳 Не пройшла оплата (Unsettled): " + ', '.join(p['uns'][:10]))
+    if p['low']: out.append("💰 Закінчується баланс:\n" + '\n'.join('• ' + x for x in p['low'][:10]))
+    return out
+
+QFN = {'stat': q_stat, 'minus': q_minus, 'offers': lambda qd, n: _top(qd, n, 'offer', '🏆 <b>Топ офери</b>'),
+       'geo': lambda qd, n: _top(qd, n, 'geo', '🌍 <b>Топ гео</b>'), 'creos': q_creos, 'now': q_now, 'launch': q_launch,
+       'be': q_be, 'rank': q_rank, 'accs': q_accs}
+
+def answer_questions(upd, ads, ads2, accs):
+    """answer buyer questions sent since the last run"""
+    if '--daily' in sys.argv: return
+    first = 'upd' not in S
+    if upd: S['upd'] = max(u['update_id'] for u in upd)
+    elif first: S['upd'] = S.get('upd', 0) or 0
+    if S.get('qa_cmds') != 1 and not DRY:
+        tg('setMyCommands', commands=json.dumps([{'command': c, 'description': d} for c, d in QCMDS], ensure_ascii=False)); S['qa_cmds'] = 1
+    # announce: head + CEO always (once), buyers only when enabled in config
+    ann = S.setdefault('qa_ann', [])
+    for h in HEADS:
+        if h not in ann:
+            QOUT.append((h, MENU_TXT + "\n\n<i>Тобі й Максиму відповіді — по всій команді; по конкретному баєру: /minus імʼя, /stat імʼя…</i>", True)); ann.append(h)
+    if CFG.get('qa_announce'):
+        for b in BUY:
+            for c in buyer_chats(b):
+                if c not in ann: QOUT.append((c, MENU_TXT, True)); ann.append(c)
+    if first: return
+    who = {str(c): b for b, cs in (S.get('chats') or {}).items() for c in (cs if isinstance(cs, list) else [cs])}
+    qd = QD(ads, ads2, accs); done = set(); ql = S.setdefault('qlog', [])
+    for u in upd[-60:]:
+        m = u.get('message') or {}; ch = m.get('chat') or {}
+        if ch.get('type') != 'private' or (m.get('from') or {}).get('is_bot'): continue
+        chat = str(ch.get('id')); head = chat in HEADS
+        n = None if head else who.get(chat)
+        if not head and n not in BUY: continue
+        key, arg = parse_q(m.get('text'), head)
+        if not key: continue
+        if head and arg:
+            n = next((b for b in BUY if b.lower() == arg.lower().lstrip('@')), None)
+            if not n:
+                QOUT.append((chat, f"Не знайшов баєра «{esc(arg)}». Імена як в AIO, напр.: {esc(', '.join(sorted(BUY)[:8]))}…", False)); continue
+        ql.append({'d': str(TODAY), 'h': LNOW.hour, 'n': n or 'HEAD', 'q': key, **({'t': (m.get('text') or '')[:80]} if key == 'unknown' else {})})
+        if (chat, key, n) in done: continue
+        done.add((chat, key, n))
+        if key == 'start': continue      # welcome is sent by discover_chats / announce
+        if key in ('menu', 'unknown'):
+            pre = "Не зрозумів питання 🙈 Обери кнопку або сформулюй інакше.\n\n" if key == 'unknown' else ''
+            QOUT.append((chat, pre + MENU_TXT, True)); continue
+        try: body = QFN[key](qd, n)
+        except Exception as e:
+            import traceback; traceback.print_exc(); log('ERR qa', key, e)
+            body = ["⚠️ Не вдалося зібрати відповідь — спробую з наступною перевіркою, або напиши ще раз."]
+        sent_at = kyiv(dt.datetime.fromtimestamp(m.get('date', 0), dt.timezone.utc).isoformat())
+        QOUT.append((chat, '\n'.join(body) + f"\n\n<i>на запит о {sent_at:%H:%M} · дані станом на {LNOW:%H:%M}</i>", True))
+    cut = str(TODAY - dt.timedelta(days=14)); S['qlog'] = [x for x in ql if x['d'] >= cut][-2000:]
+
+def flush_qa():
+    for chat, text, kb in QOUT:
+        if DRY: log('---- QA TO', chat, '\n' + text); continue
+        parts, cur = [], ''
+        for line in text.split('\n'):
+            if len(cur) + len(line) > 3900: parts.append(cur); cur = ''
+            cur += ('\n' if cur else '') + line
+        parts.append(cur)
+        for i, p in enumerate(parts):
+            mk = KB if kb and i == len(parts) - 1 else None
+            r = tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
+            if not r.get('ok'): tg('sendMessage', chat_id=chat, text=re.sub(r'<[^>]+>', '', p), disable_web_page_preview='true', reply_markup=mk)
+            time.sleep(0.4)
+
 # ---------------- main ----------------
 S, MID = get_state()
 first = not S.get('lr')
@@ -909,7 +1341,7 @@ try:
     ads = fbtable('Facebook\\Ads', str(TODAY), str(TODAY), 10, list(MET.values()))
     log('ads today', len(ads))
     accs = fbtable('Facebook\\AdAccounts', str(TODAY - dt.timedelta(days=1)), str(TODAY), 1, [])
-    log('accounts', len(accs)); learn_owners(ads); learn_owners(accs); discover_chats()
+    log('accounts', len(accs)); learn_owners(ads); learn_owners(accs); UPD = fetch_updates(); discover_chats(UPD)
     # bans in last 24h (for summary)
     b24 = {}
     for a in accs:
@@ -928,6 +1360,9 @@ try:
         try: fn(*args)
         except Exception as e:
             import traceback; traceback.print_exc(); log('ERR', fn.__name__, e)
+    try: answer_questions(UPD, ads, ads2, accs)
+    except Exception as e:
+        import traceback; traceback.print_exc(); log('ERR qa', e)
     if FORCE_DAILY or (S.get('dd') != str(TODAY) and ('--daily' in sys.argv or LNOW.hour >= CFG.get('report_hour', 10))):
         daily(ads); S['dd'] = str(TODAY)
 except Exception as e:
@@ -941,5 +1376,6 @@ if '--daily' in sys.argv and not DRY:
     wait = (dt.datetime.now(KYIV).replace(hour=hh, minute=mm, second=0) - dt.datetime.now(KYIV)).total_seconds()
     if 0 < wait < 1200: time.sleep(wait)
 flush()
+flush_qa()
 set_state(S, MID)
 print(f"OK: повідомлень {len(OUT)}")

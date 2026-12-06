@@ -8,3 +8,8 @@
 
 Токени AIO і бота в репозиторії **не зберігаються** — їх передає задача за розкладом у `secrets.json`.
 Опис логіки: документ проєкту `claude/aio-alerts-handoff.md`.
+
+## v7 — питання до бота
+Баєри питають бота кнопками меню, командами (/stat /minus /offers /geo /creos /now /launch /be /rank /accs /menu) або своїми словами.
+Відповіді надсилає щогодинна перевірка (до години). Баєр бачить лише свої дані; хед і СЕО — команду, по баєру: `/minus імʼя`.
+Розсилка меню баєрам вмикається в config: `"qa_announce": true`. Тест без відправки: `QA_TEST='young:/minus,HEAD:/rank' python3 run.py config_public.json secrets.json --dry`.
