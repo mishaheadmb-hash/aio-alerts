@@ -1650,6 +1650,9 @@ if __name__ == '__main__':
         for _i in _ids:
             if str(_i) not in {str(x) for x in _cur}: _cur.append(_i)
     log('bot server alive' if SERVER else 'bot server not running')
+    if SRV.get('alive') and not SERVER and once(f"srvdown:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
+        _t = kyiv(SRV['alive'])
+        send_head(f"⚠️ <b>Бот-сервер (Railway) не працює</b>{f' з {_t:%d.%m %H:%M}' if _t else ''}. Кнопки й AI-Андрій тимчасово відповідають раз на годину.\n👉 Найімовірніше, закінчився тариф або кредит Railway — поповни баланс у Railway → Settings → Plans / Billing. Якщо з оплатою все гаразд — напиши мені в Claude, перевірю логи.")
     first = not S.get('lr')
     try:
         if not S.get('be') or S.get('be_d') != str(TODAY) or S.get('be_ver') != 3:
