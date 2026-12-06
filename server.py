@@ -283,7 +283,7 @@ def run_tool(name, inp, n, head):
     except Exception as e:
         traceback.print_exc(); return f"Помилка даних: {e}"
 
-HIST = {}
+HIST = {}; LAST_COST = {}
 def to_html(t):
     t = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', t)
     t = re.sub(r'(?m)^#{1,6}\s*(.+)$', r'<b>\1</b>', t)
@@ -297,7 +297,7 @@ def ask_llm(chat, n, head, text):
            + f" Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом." + (" Баєр — новачок у команді, пояснюй простіше." if (n or '').lower() in R.NEWB else ''))
     msgs = [*HIST.get(chat, []), {'role': 'user', 'content': text}]
     tools = TOOLS if WEB else [t for t in TOOLS if t.get('name') != 'web_search']
-    resp = None
+    resp = None; U = [0, 0, 0, 0]
     for step in range(10):
         try:
             resp = client.messages.create(model=MODEL, max_tokens=1800, tools=tools, messages=msgs,
@@ -306,6 +306,7 @@ def ask_llm(chat, n, head, text):
             if 'web_search' in str(e) and WEB:
                 WEB = False; tools = [t for t in TOOLS if t.get('name') != 'web_search']; continue
             raise
+        u = resp.usage; U[0] += u.input_tokens; U[1] += getattr(u, 'cache_read_input_tokens', 0) or 0; U[2] += getattr(u, 'cache_creation_input_tokens', 0) or 0; U[3] += u.output_tokens
         msgs.append({'role': 'assistant', 'content': [b.model_dump(exclude_none=True) for b in resp.content]})
         if resp.stop_reason == 'tool_use':
             res = []
@@ -318,8 +319,10 @@ def ask_llm(chat, n, head, text):
         if resp.stop_reason == 'pause_turn': continue
         break
     ans = '\n'.join(b.text for b in resp.content if b.type == 'text').strip() if resp else ''
-    u = getattr(resp, 'usage', None)
-    if u: log('usage', u.input_tokens, getattr(u, 'cache_read_input_tokens', 0), getattr(u, 'cache_creation_input_tokens', 0), u.output_tokens)
+    PRICE = R.CFG.get('llm_price', [2.0, 0.2, 2.5, 10.0])          # $/MTok: input, cache read, cache write, output
+    cost = sum(U[i] * PRICE[i] for i in range(4)) / 1e6
+    LAST_COST[chat] = round(cost, 4)
+    log('usage', U, f'${cost:.3f}')
     HIST[chat] = [*HIST.get(chat, []), {'role': 'user', 'content': text}, {'role': 'assistant', 'content': ans or '…'}][-6:]
     return ans or "Не вдалося сформувати відповідь — спробуй переформулювати."
 
@@ -370,6 +373,8 @@ def handle(m):
             traceback.print_exc()
             with SS_LOCK: day[chat] -= 1
             return send(chat, "⚠️ Зараз не вийшло відповісти (сервіс AI недоступний). Спробуй за кілька хвилин або скористайся кнопками.", R.KB)
+    with SS_LOCK:
+        if SS['qlog'] and SS['qlog'][-1].get('q') == 'llm': SS['qlog'][-1]['c'] = LAST_COST.get(chat)
     left = lim - day[chat]
     send(chat, to_html(ans) + (f"\n\n<i>залишилось питань на сьогодні: {left}</i>" if left <= 5 else ''), R.KB)
 
