@@ -912,10 +912,10 @@ MENU_ROWS = [['📊 Моя статистика', '📉 Чому я в міну�
 QCMD = {'stat': 'stat', 'minus': 'minus', 'offers': 'offers', 'geo': 'geo', 'creos': 'creos', 'now': 'now', 'launch': 'launch',
         'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start', 'vs': 'vs', 'scale': 'scale',
         'place': 'place', 'pack': 'pack'}
-QKW = [('place', ['плейсмент', 'placement', 'reels', 'рілс', 'рилс', 'stories', 'сторіс', 'audience network', 'marketplace']),
+QKW = [('be', ['беззбит', 'безубыт', 'безбит', 'ціна рег', 'вартість рег', 'cpl']), ('place', ['плейсмент', 'placement', 'reels', 'рілс', 'рилс', 'stories', 'сторіс', 'audience network', 'marketplace']),
        ('scale', ['влити', 'влить', 'масштаб', 'бюджет']), ('vs', ['порівн', 'сравн', 'кращ', 'лучш']),
        ('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
-       ('be', ['беззбит', 'безубыт', 'ціна рег', 'вартість рег', 'cpl']), ('creos', ['крео', 'креатив']), ('offers', ['офер', 'оффер', 'offer']),
+       ('creos', ['крео', 'креатив']), ('offers', ['офер', 'оффер', 'offer']),
        ('geo', ['гео', 'geo', 'країн', 'стран']), ('now', ['злива', 'слива', 'зараз', 'сейчас']),
        ('accs', ['кабінет', 'кабинет', 'бан', 'акк', 'баланс']), ('stat', ['стат', 'roi', 'рой', 'профіт', 'профит'])]
 QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мінусі'), ('offers', 'Топ офери'), ('geo', 'Топ гео'), ('creos', 'Мої креативи'),
@@ -957,12 +957,14 @@ def parse_q(text, head):
     if not t: return None, None
     if t in QBTN: return QBTN[t], None
     arg = None
+    if t.startswith('⚖️ '): return 'be', t[2:].strip()
+    if t == '❓ Меню': return 'menu', None
     m_ = re.match(r'^(?:/pack(?:@\S+)?|пачка|пачку|пачки)\s+(.+)$', t, re.I | re.S)
     if m_: return 'pack', m_.group(1).strip()[:60]
     if t.startswith('/'):
         parts = t[1:].split(None, 1); cmd = parts[0].split('@')[0].lower()
         if cmd in QCMD:
-            if head and len(parts) > 1: arg = parts[1].strip()
+            if (head or QCMD[cmd] == 'be') and len(parts) > 1: arg = parts[1].strip()
             return QCMD[cmd], arg
     low = t.lower()
     if head:
@@ -970,7 +972,7 @@ def parse_q(text, head):
         for w in re.split(r'[\s,.!?:;]+', low):
             if w in names: arg = names[w]
     for k, kws in QKW:
-        if any(w in low for w in kws): return k, arg
+        if any(w in low for w in kws): return k, (t if k == 'be' else arg)
     return 'unknown', arg
 
 class QD:
@@ -983,7 +985,7 @@ class QD:
         names = campaign_names()
         grp = {}
         for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_3']), []).append(v)
-        A, C, D = {}, {}, {}; s.CU = {}; s.AD = {}
+        A, C, D = {}, {}, {}; s.CU = {}; s.AD = {}; s.T0 = {}
         for (o, c, day), rows in grp.items():
             n = OW.get(o)
             if n not in BUY: continue
@@ -1003,9 +1005,15 @@ class QD:
             for of, ms, r, p, rf, rv in items:
                 xs = [D.setdefault(n, {}).setdefault(d, [0] * 5)]
                 if d < TODAY: xs += [A.setdefault((n, gg, of), [0] * 5), C.setdefault((n, cn), [0] * 5), s.AD.setdefault((n, gg, of), {}).setdefault(d, [0] * 5)]
+                else: xs.append(s.T0.setdefault((n, gg, of), [0] * 5))
                 for x in xs:
                     x[0] += ms; x[1] += r; x[2] += p; x[3] += rf; x[4] += rv
         s._c = (A, C, D); return s._c
+    def be10(s):
+        if getattr(s, '_b', None) is None: s._b = cpl_data()[0]
+        return s._b
+    def today_combo(s):
+        s.cohort(); return s.T0
     def event(s):
         if s._e is not None: return s._e
         E = {}
@@ -1035,37 +1043,54 @@ def q_stat(qd, n):
         if not ms: out.append(f"{lab}: витрат немає"); continue
         out.append(f"<b>{lab}</b> {money(ms)}: {pct(roi(c[4], ms))} / {pct(roi(e[1], ms))} / <b>{pct(roi(c[3], ms))}</b>"
                    + (f" · ${ms/c[1]:.2f} · {c[2]/c[1]*100:.1f}%" if c[1] else '') + f" · профіт (прогноз) {money(c[3]-ms)}")
+    V = {}
+    for (b, g, o), x in A.items():
+        if b not in who or o == '?': continue
+        v = V.setdefault(vert_of(o), [0] * 5)
+        for i in range(5): v[i] += x[i]
+    V = {k: v for k, v in V.items() if v[0] >= 100}
+    if len(V) > 1:
+        out += ["", "<b>7 днів по напрямках</b> (прогноз)"] + [f"{esc(k)}: {money(v[0])} · ROI {pct(roi(v[3], v[0]))} · CPL ${v[0]/max(v[1],1):.2f}{_apx(v)}" for k, v in sorted(V.items(), key=lambda kv: -kv[1][0])]
     return out
+
+def _apx(x):
+    """approve text; SPL offers (pay per reg, revenue per 'purchase' < $15) have no comparable approve"""
+    if len(x) >= 5 and x[2] >= 3 and x[4] / x[2] < 15: return " · SPL"
+    return f" · approve {x[2]/max(x[1],1)*100:.1f}%"
 
 def _top(qd, n, idx, title):
     A, C, D = qd.cohort()
     agg, team = {}, {}
     for (b, gg, of), x in A.items():
-        k = gg if idx == 'geo' else of
-        if k == '?': continue
-        if n is None or b == n:
-            a = agg.setdefault(k, [0] * 5)
+        if gg == '?' and idx == 'geo' or of == '?': continue
+        k = (vert_of(of), gg if idx == 'geo' else of)
+        for dct, cond in ((agg, n is None or b == n), (team, True)):
+            if not cond: continue
+            a = dct.setdefault(k, [0] * 5)
             for i in range(5): a[i] += x[i]
-        t = team.setdefault(k, [0] * 5)
-        for i in range(5): t[i] += x[i]
-    out = [f"{title} · {_who(n)} <i>(кліки за 7 днів, прогноз з дольотами)</i>"]
-    if n:
-        mine = sorted([(x[3] - x[0], k, x) for k, x in agg.items() if x[0] >= 100], reverse=True)
-        if mine:
-            out.append("\n<b>Твої</b> (за профітом)")
-            out += [f"{'🟢' if pf >= 0 else '🔴'} {esc(k)} — {money(x[0])} · ROI <b>{pct(roi(x[3], x[0]))}</b> · CPL ${x[0]/max(x[1],1):.2f} · approve {x[2]/max(x[1],1)*100:.1f}%" for pf, k, x in mine[:7]]
-        else: out.append("У тебе за 7 днів немає даних із витратами від $100.")
-    tl = sorted([(roi(x[3], x[0]), k, x) for k, x in team.items() if x[0] >= 1000], reverse=True)
-    out.append("\n<b>Найкращі по команді</b> (від $1000 витрат)")
-    out += [f"🏆 {esc(k)} — ROI <b>{pct(r)}</b> · {money(x[0])} · CPL ${x[0]/max(x[1],1):.2f} · approve {x[2]/max(x[1],1)*100:.1f}%" for r, k, x in tl[:7]]
-    if idx == 'geo':
-        combos = {}
-        for (b, gg, of), x in A.items():
-            if gg == '?' or of == '?': continue
-            t = combos.setdefault((gg, of), [0] * 5)
-            for i in range(5): t[i] += x[i]
-        cl = sorted([(roi(x[3], x[0]), k, x) for k, x in combos.items() if x[0] >= 1000], reverse=True)[:5]
-        if cl: out += ["\n<b>Найкращі звʼязки гео × офер</b>"] + [f"• {g} · {esc(o)} — ROI {pct(r)} · {money(x[0])}" for r, (g, o), x in cl]
+    out = [f"{title} · {_who(n)} <i>(кліки за 7 днів, прогноз з дольотами; AI-дейтинг і класику не змішую — різна економіка)</i>"]
+    verts = sorted({v for v, _ in team}, key=lambda v: -sum(x[0] for (v2, _), x in team.items() if v2 == v))
+    for v in verts:
+        block = []
+        if n:
+            mine = sorted([(x[3] - x[0], k, x) for (v2, k), x in agg.items() if v2 == v and x[0] >= 100], reverse=True)
+            if mine:
+                block.append("<u>твої</u> (за профітом)")
+                block += [f"{'🟢' if pf >= 0 else '🔴'} {esc(k)} — {money(x[0])} · ROI <b>{pct(roi(x[3], x[0]))}</b> · CPL ${x[0]/max(x[1],1):.2f}{_apx(x)}" for pf, k, x in mine[:6]]
+        tl = sorted([(roi(x[3], x[0]), k, x) for (v2, k), x in team.items() if v2 == v and x[0] >= 1000], reverse=True)
+        if tl and (block or not n or v in {v2 for v2, _ in agg}):
+            block.append("<u>найкращі по команді</u> (від $1000)")
+            block += [f"🏆 {esc(k)} — ROI <b>{pct(r)}</b> · {money(x[0])} · CPL ${x[0]/max(x[1],1):.2f}{_apx(x)}" for r, k, x in tl[:4]]
+        if idx == 'geo':
+            combos = {}
+            for (b, gg, of), x in A.items():
+                if gg == '?' or of == '?' or vert_of(of) != v: continue
+                t = combos.setdefault((gg, of), [0] * 5)
+                for i in range(5): t[i] += x[i]
+            cl = sorted([(roi(x[3], x[0]), k, x) for k, x in combos.items() if x[0] >= 1000], reverse=True)[:3]
+            if cl and block: block += ["<u>найкращі звʼязки гео × офер</u>"] + [f"• {g} · {esc(o)} — ROI {pct(r)} · {money(x[0])}" for r, (g, o), x in cl]
+        if block: out += ["", f"<b>{esc(v)}</b>"] + block
+    if n and not agg: out.append("\nУ тебе за 7 днів немає даних із витратами від $100.")
     return out
 
 CAUSE = {'offer': 'звʼязки, які в мінусі в усієї команди (офер/гео)', 'cpl': 'дорогі реги', 'appr': 'низький approve',
@@ -1089,6 +1114,7 @@ def _diag(n, gg, of, x, T):
     tcpl, tap, troi = tm[0] / tm[1], tm[2] / tm[1], roi(tm[3], tm[0])
     if troi <= -10: return 'offer', f"у команди{lab} теж мінус (ROI {pct(troi)}) — слабкий офер/гео, не твоя помилка"
     hi, lo = cpl > 1.15 * tcpl, ap < 0.85 * tap
+    if len(x) >= 5 and x[2] >= 3 and x[4] / x[2] < 15: lo = False      # SPL: approve not comparable
     if hi and lo: return 'both', f"реги дорожчі (${cpl:.2f} проти ${tcpl:.2f}) і approve нижчий ({ap*100:.1f}% проти {tap*100:.1f}%) за команду{lab}"
     if hi: return 'cpl', f"дорога рега: ${cpl:.2f} проти ${tcpl:.2f} у команди{lab} → креативи / аудиторія / плейсменти"
     if lo: return 'appr', f"низький approve: {ap*100:.1f}% проти {tap*100:.1f}% у команди{lab} → якість трафіку (вік, плейсменти), прелендинг"
@@ -1101,7 +1127,7 @@ def _minus_buyer(A, C, n, T):
     for pf, g, o, x in loss[:6]:
         k, why = _diag(n, g, o, x, T)
         causes[k] = causes.get(k, 0) - pf
-        lines.append(f"🔴 <b>{esc(g if g != '?' else 'гео ?')} · {esc(o if o != '?' else 'офер ?')}</b> — {money(x[0])}, ROI {pct(roi(x[3], x[0]))}, втрати {money(-pf)}\n   ↳ {why}")
+        lines.append(f"🔴 <b>{esc(g if g != '?' else 'гео ?')} · {esc(o if o != '?' else 'офер ?')}</b> <i>({VSHORT.get(vert_of(o), '?')})</i> — {money(x[0])}, ROI {pct(roi(x[3], x[0]))}, втрати {money(-pf)}\n   ↳ {why}")
     main = max(causes.items(), key=lambda kv: kv[1])[0] if causes else None
     return tot, loss, lines, main
 
@@ -1159,7 +1185,7 @@ def q_creos(qd, n):
         for pf, k, a in bad:
             be, gg = be_for(k[0], k[1])
             cpl = a[0] / a[1] if a[1] else None
-            note = (f" · CPL ${cpl:.2f}" + (f" (беззбиткова ${be[0]:.2f}{' — може долетіти' if cpl <= TH['be_lo'] * be[0] else ''})" if be else '')) if cpl else ' · 0 рег'
+            note = (f" · CPL ${cpl:.2f}" + (f" (беззб. по гео ${be[0]:.2f}{' — може долетіти' if cpl <= TH['be_lo'] * be[0] else ''})" if be else '')) if cpl else ' · 0 рег'
             out.append(f"• {lab(k)} — {money(a[0])} · {a[2]} пок.{note}")
     if not good and not bad: out.append("Немає креативів із витратами від $40 за учора й сьогодні.")
     out.append("\n<i>Повний розбір із перезапусками — щоранку о 9:30.</i>")
@@ -1189,7 +1215,7 @@ def q_now(qd, n):
         cpl = a[0] / a[1] if a[1] else None
         st = '🔴' if pf < 0 and (not cpl or not be or cpl > be[0]) else '🟡' if pf < 0 else '🟢'
         out.append(f"{st} <b>{esc(k[:45])}</b> — {money(a[0])} · {a[1]} рег" + (f" · CPL ${cpl:.2f}" if cpl else '') + (f" (беззб. ${be[0]:.2f})" if be else '') + f" · {a[2]} пок. · ROI {pct(roi(a[3], a[0]))}")
-    out.append("\n🔴 рега дорожча за беззбиткову або регів нема · 🟡 мінус, але рега дешева — покупки можуть долетіти")
+    out.append("\n🔴 рега дорожча за беззбиткову або регів нема · 🟡 мінус, але рега дешева — покупки можуть долетіти\n<i>беззб. — твоя середня по гео; по конкретному оферу — кнопка ⚖️</i>")
     return out
 
 def q_launch(qd, n):
@@ -1206,25 +1232,88 @@ def q_launch(qd, n):
     if over: out += ["🔽 <b>Перевкладаємо</b>"] + [f"• {g} · {esc(o)} — ROI {pct(r)}, {money(t[0])}" for r, g, o, t in over]
     return out
 
-def q_be(qd, n):
-    if not n:
-        out = ["⚖️ <b>Беззбиткова CPL по баєрах</b> <i>(кліки D-10…D-4, з дольотами)</i>"]
-        out += [f"<b>{esc(b)}</b> — CPL ${v[0]:.2f} · CPA ${v[1]:.0f} · approve {v[2]*100:.1f}%" for b, v in sorted((S.get('be') or {}).items()) if b in BUY]
-        return out
-    g = (S.get('beg') or {}).get(n) or {}; o = (S.get('be') or {}).get(n)
-    out = [f"⚖️ <b>Беззбиткова ціна реги · {esc(n)}</b> <i>(твої кліки D-10…D-4, з дольотами до 30 днів)</i>",
-           "<i>Рега дешевша за беззбиткову → тримай, навіть якщо ROI зараз у мінусі</i>"]
-    today = {}
-    for x in qd.ads:
-        if (x.get('owner') or {}).get('name') != n: continue
-        gg = geo_of(((x.get('facebook_campaign') or {}).get('name') or '') + ' ' + ((x.get('facebook_adset') or {}).get('name') or ''))
-        t = today.setdefault(gg, [0, 0]); t[0] += x.get('spend') or 0; t[1] += mv(x, 'r')
-    for gg, v in sorted(g.items(), key=lambda kv: kv[0]):
-        t = today.get(gg)
-        now = f" · сьогодні ${t[0]/t[1]:.2f} {'✅' if t[0]/t[1] <= v[0] else '⚠️'}" if t and t[1] >= 5 else ''
-        out.append(f"<b>{esc(gg)}</b> — до <b>${v[0]:.2f}</b> за регу · CPA ${v[1]:.0f} · approve {v[2]*100:.1f}%{now}")
-    if o: out.append(f"<b>У середньому</b> — ${o[0]:.2f} · CPA ${o[1]:.0f} · approve {o[2]*100:.1f}%")
-    if len(out) == 2: out.append("Замало даних (потрібно від 50 рег і 5 покупок за D-10…D-4).")
+VERTS = [('AI-дейтинг', ['candy', 'lovescape', 'golove', 'xotic', 'joi', 'swipey', 'tyan', 'ourdream', 'brazzers']),
+         ('Вебкам', ['stripchat', 'camsoda']), ('Адалт шортси', ['redshorts']), ('Адалт комікси', ['honeytoon', 'hanimax'])]
+VSHORT = {'AI-дейтинг': 'AI', 'Класичний дейтинг': 'класика', 'Вебкам': 'вебкам', 'Адалт шортси': 'шортси', 'Адалт комікси': 'комікси'}
+def vert_of(offer):
+    o = (offer or '').lower()
+    for v, kws in VERTS:
+        if any(k in o for k in kws): return v
+    return 'Класичний дейтинг' if offer and offer not in ('?', '—') else '?'
+def is_spl(x):
+    """SPL offers pay per registration (recorded as Purchase): revenue per purchase < $15"""
+    return x[2] >= 3 and x[3] / x[2] < 15
+DIRW = [('AI-дейтинг', ['ai', 'аі', 'аи', 'ші', 'ии']), ('Класичний дейтинг', ['клас', 'classic', 'класика', 'дейтинг', 'dating']),
+        ('Вебкам', ['веб', 'webcam', 'cam', 'кам']), ('Адалт шортси', ['шортс', 'shorts']), ('Адалт комікси', ['комікс', 'комикс', 'comics'])]
+QSTOP = {'яка', 'який', 'яке', 'які', 'мені', 'моя', 'мій', 'мої', 'для', 'скільки', 'яка', 'какая', 'какой', 'мой', 'моя', 'оферу', 'офер', 'офери', 'оферах', 'покажи', 'скажи', 'зараз', 'сьогодні'}
+def parse_filters(text, head):
+    """'DE ai', 'young US класика', 'candy' -> (buyer, geo, direction, offer_substr)"""
+    geo = dr = buyer = None; rest = []
+    names = {b.lower(): b for b in BUY}
+    for w in re.split(r'[\s,·|/]+', (text or '').strip()):
+        if not w: continue
+        lw = w.lower(); uw = re.sub(r'[^A-Z]', '', w.upper())
+        if lw in ('усі', 'все', 'всі', 'all', 'мої', 'беззбиткова', 'беззбиткову', 'безубыток', 'cpl', 'ціна', 'реги', 'по', 'на', 'гео', 'напрямок', '⚖️'): continue
+        if head and lw in names: buyer = names[lw]; continue
+        if uw in GEOS and len(uw) == len(w.strip('.,')): geo = 'GB' if uw == 'UK' else ('ENG' if uw in ('EN', 'ENG') else uw); continue
+        d_ = next((v for v, ks in DIRW if any(lw == k or (len(k) > 3 and lw.startswith(k)) for k in ks)), None)
+        if d_: dr = d_; continue
+        lw = re.sub(r'[^\wа-яіїєґ.]', '', lw)
+        if len(lw) >= 3 and lw not in QSTOP: rest.append(lw)
+    return buyer, geo, dr, (rest or None)
+
+def q_be(qd, n, arg=None, head=False):
+    A10 = qd.be10()
+    T0 = qd.today_combo()
+    buyer, geo, dr, osub = parse_filters(arg or '', head)
+    if head and buyer: n = buyer
+    def ok(g, o):
+        return g != '?' and o != '?' and (not geo or g == geo) and (not dr or vert_of(o) == dr) and (not osub or any(w in o.lower() for w in osub))
+    team = {}
+    for (b, g, o), x in A10.items():
+        if not ok(g, o): continue
+        t = team.setdefault((g, o), [0] * 4)
+        for i in range(4): t[i] += x[i]
+    mine = {(g, o): x for (b, g, o), x in A10.items() if b == n and ok(g, o)} if n else {}
+    # no filter given -> ask to specify geo and direction (unless the choice is obvious)
+    if not (geo or dr or osub) and (arg or '').strip().lower() not in ('усі', 'все', 'всі', 'all', 'усі мої'):
+        src = mine if n else team
+        combos = {}
+        for (g, o), x in src.items():
+            if x[0] < 100: continue
+            k = (g, vert_of(o)); combos[k] = combos.get(k, 0) + x[0]
+        if len(combos) > 2:
+            opts = [k for k, _ in sorted(combos.items(), key=lambda kv: -kv[1])[:10]]
+            kb = json.dumps({'keyboard': [[{'text': f"⚖️ {g} · {VSHORT.get(v, v)}" + (f" {n}" if head and n else '')} for g, v in opts[i:i + 2]] for i in range(0, len(opts), 2)]
+                             + [[{'text': '⚖️ усі' + (f" {n}" if head and n else '')}, {'text': '❓ Меню'}]], 'resize_keyboard': True, 'one_time_keyboard': True}, ensure_ascii=False)
+            return ("KB", kb, ["⚖️ <b>Беззбиткова CPL залежить від офера.</b> Уточни гео і напрямок — натисни кнопку нижче або напиши, напр.: <b>беззбиткова DE AI</b>, <b>беззбиткова US класика</b>, <b>беззбиткова candy</b>.",
+                               "\n<i>Твої основні звʼязки за 10 днів:</i> " + ', '.join(f"{g} · {VSHORT.get(v, v)}" for g, v in opts)])
+    flt = ' · '.join(x for x in [geo, dr, (f"«{' '.join(osub)}»" if osub else None)] if x) or 'усі'
+    out = [f"⚖️ <b>Беззбиткова ціна реги · {_who(n)} · {esc(flt)}</b>",
+           "<i>по оферах, кліки D-10…D-4, з дольотами до 30 днів · рега дешевша за беззбиткову → тримай, навіть якщо ROI зараз у мінусі</i>"]
+    keys = sorted(set(mine) | ({k for k, t in team.items() if not n} if not n else set()), key=lambda k: (vert_of(k[1]), k[0], -(mine.get(k) or team.get(k))[0]))
+    cur = None; shown = 0
+    for (g, o) in keys:
+        x = mine.get((g, o)) if n else team[(g, o)]
+        src = ''
+        if x[1] < 40 or x[2] < 3:
+            t = team.get((g, o))
+            if t and t[1] >= 40 and t[2] >= 3: x, src = t, ' <i>(по команді — у тебе мало даних)</i>'
+            elif n: continue
+            else: continue
+        v = vert_of(o)
+        if v != cur: out.append(f"\n<b>{esc(v)}</b>"); cur = v
+        be = x[3] / x[1]; spl = is_spl(x)
+        td = T0.get((n, g, o)) if n else None
+        now = f" · сьогодні ${td[0]/td[1]:.2f} {'✅' if td[0]/td[1] <= be else '⚠️'}" if td and td[1] >= 5 else ''
+        out.append(f"• {esc(g)} · {esc(o)} — до <b>${be:.2f}</b> за регу" + (" · SPL (оплата за регу)" if spl else f" · CPA ${x[0]/x[2]:.0f} · approve {x[2]/x[1]*100:.1f}%") + now + src)
+        shown += 1
+        if shown >= 15: break
+    if shown == 0: out.append("\n" + ("У тебе за цим фільтром немає звʼязок із достатніми даними (від 40 рег і 3 покупок за D-10…D-4)." if n else "Замало даних по цьому фільтру (від 40 рег і 3 покупок за D-10…D-4)."))
+    if n:
+        other = sorted([(roi(t[3], t[0]), k, t) for k, t in team.items() if k not in mine and t[1] >= 60 and t[2] >= 5 and t[0] >= 500], reverse=True)[:4]
+        if other: out += ["\n<b>Інші офери під цей фільтр у команди</b>"] + [f"• {esc(g)} · {esc(o)} — до ${t[3]/t[1]:.2f} за регу · ROI команди {pct(r)}" for r, (g, o), t in other]
+    out.append("\n<i>Інший фільтр: «беззбиткова DE AI», «беззбиткова US класика», «беззбиткова candy», «беззбиткова усі».</i>")
     return out
 
 def q_rank(qd, n):
@@ -1305,14 +1394,14 @@ def q_vs(qd, n):
         def row(lab, y, vb=None):
             vs_ = V.get((vb, g)) if vb else None
             vtxt = f" · відео {vs_[1]/vs_[0]*100:.0f}%" if vs_ and vs_[0] >= 50 else ''
-            return f"{lab}: CPL ${y[0]/max(y[1],1):.2f} · approve {y[2]/max(y[1],1)*100:.1f}% · ROI <b>{pct(roi(y[3], y[0]))}</b> · {money(y[0])}{vtxt}"
+            return f"{lab}: CPL ${y[0]/max(y[1],1):.2f}{_apx(y)} · ROI <b>{pct(roi(y[3], y[0]))}</b> · {money(y[0])}{vtxt}"
         out.append(row('👤 ти', x, n))
         if oth:
             r_, b, y = max(oth)
             out.append(row('🏆 кращий у команді', y, b))
             tips = []
             if y[0] / max(y[1], 1) < 0.85 * x[0] / max(x[1], 1): tips.append('рега в нього дешевша — дивись креативи/аудиторію')
-            if y[2] / max(y[1], 1) > 1.15 * x[2] / max(x[1], 1): tips.append('approve вищий — якісніший трафік (плейсменти, вік)')
+            if _apx(x) != ' · SPL' and y[2] / max(y[1], 1) > 1.15 * x[2] / max(x[1], 1): tips.append('approve вищий — якісніший трафік (плейсменти, вік)')
             vm, vb_ = V.get((n, g)), V.get((b, g))
             if vm and vb_ and vm[0] >= 50 and vb_[0] >= 50 and abs(vm[1] / vm[0] - vb_[1] / vb_[0]) >= 0.3:
                 tips.append(f"у нього {'більше' if vb_[1]/vb_[0] > vm[1]/vm[0] else 'менше'} відео — спробуй {'відео' if vb_[1]/vb_[0] > vm[1]/vm[0] else 'статику'}")
@@ -1441,7 +1530,7 @@ def q_pack(qd, n, q):
             if a[0] < 1: continue
             cpl = a[0] / a[1] if a[1] else None
             out.append(f"{lab}: {money(a[0])} · {a[1]} рег" + (f" · CPL ${cpl:.2f}" if cpl else '') + f" · {a[2]} пок. · ROI {pct(roi(a[3], a[0]))}")
-        if be: out.append(f"беззбиткова CPL{' ' + gg if gg else ''}: ${be[0]:.2f}")
+        if be: out.append(f"беззбиткова CPL{' ' + gg if gg else ''} (усі твої офери на гео): ${be[0]:.2f} · точніше по оферу — «беззбиткова {gg or ''}»")
         ads = sorted(h['ads'].items(), key=lambda kv: -kv[1][0])[:6]
         if len(ads) > 1: out += ["креативи (учора + сьогодні):"] + [f"  №{esc(an[:25])} — {money(c[0])} · {c[1]} рег · {c[2]} пок. · ROI {pct(roi(c[3], c[0]))}" for an, c in ads]
     if len(hits) > 3: out.append(f"\n…і ще {len(hits) - 3} пачок з таким текстом — уточни назву.")
@@ -1449,7 +1538,7 @@ def q_pack(qd, n, q):
 
 QFN = {'stat': q_stat, 'minus': q_minus, 'offers': lambda qd, n: _top(qd, n, 'offer', '🏆 <b>Топ офери</b>'),
        'geo': lambda qd, n: _top(qd, n, 'geo', '🌍 <b>Топ гео</b>'), 'creos': q_creos, 'now': q_now, 'launch': q_launch,
-       'be': q_be, 'rank': q_rank, 'accs': q_accs, 'vs': q_vs, 'scale': q_scale, 'place': q_place}
+       'rank': q_rank, 'accs': q_accs, 'vs': q_vs, 'scale': q_scale, 'place': q_place}
 
 def answer_questions(upd, ads, ads2, accs):
     """answer buyer questions sent since the last run"""
@@ -1481,6 +1570,7 @@ def answer_questions(upd, ads, ads2, accs):
         if not key: continue
         if key == 'pack':
             if not arg: key = 'packhelp'
+        elif key == 'be': pass
         elif head and arg:
             n = next((b for b in BUY if b.lower() == arg.lower().lstrip('@')), None)
             if not n:
@@ -1495,12 +1585,14 @@ def answer_questions(upd, ads, ads2, accs):
             QOUT.append((chat, pre + MENU_TXT, True)); continue
         if key == 'packhelp':
             QOUT.append((chat, "🔎 Напиши назву пачки (або її частину) після слова «пачка», напр.: <b>пачка EN 51</b> або <b>/pack DE топ 12</b>", True)); continue
-        try: body = q_pack(qd, n, arg) if key == 'pack' else QFN[key](qd, n)
+        try: body = q_pack(qd, n, arg) if key == 'pack' else q_be(qd, n, arg, head) if key == 'be' else QFN[key](qd, n)
         except Exception as e:
             import traceback; traceback.print_exc(); log('ERR qa', key, e)
             body = ["⚠️ Не вдалося зібрати відповідь — спробую з наступною перевіркою, або напиши ще раз."]
         sent_at = kyiv(dt.datetime.fromtimestamp(m.get('date', 0), dt.timezone.utc).isoformat())
-        QOUT.append((chat, '\n'.join(body) + f"\n\n<i>на запит о {sent_at:%H:%M} · дані станом на {LNOW:%H:%M}</i>", True))
+        kb_ = True
+        if isinstance(body, tuple): _, kb_, body = body
+        QOUT.append((chat, '\n'.join(body) + f"\n\n<i>на запит о {sent_at:%H:%M} · дані станом на {LNOW:%H:%M}</i>", kb_))
     cut = str(TODAY - dt.timedelta(days=14)); S['qlog'] = [x for x in ql if x['d'] >= cut][-2000:]
 
 def flush_qa():
@@ -1512,7 +1604,7 @@ def flush_qa():
             cur += ('\n' if cur else '') + line
         parts.append(cur)
         for i, p in enumerate(parts):
-            mk = KB if kb and i == len(parts) - 1 else None
+            mk = (kb if isinstance(kb, str) else KB) if kb and i == len(parts) - 1 else None
             r = tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
             if not r.get('ok'): tg('sendMessage', chat_id=chat, text=re.sub(r'<[^>]+>', '', p), disable_web_page_preview='true', reply_markup=mk)
             time.sleep(0.4)
