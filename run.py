@@ -904,17 +904,17 @@ def weekly_reports(co_all):
 # ================= v7: buyer Q&A (answered by the hourly run) =================
 QBTN = {'📊 Моя статистика': 'stat', '📉 Чому я в мінусі': 'minus', '🏆 Топ офери': 'offers', '🌍 Топ гео': 'geo',
         '🖼 Мої креативи': 'creos', '🔥 Що зливає зараз': 'now', '💡 Що запустити / вимкнути': 'launch',
-        '⚖️ Беззбиткова CPL': 'be', '🏅 Моє місце в команді': 'rank', '🏦 Мої кабінети': 'accs'}
+        '⚖️ Беззбиткова CPL': 'be', '🏦 Мої кабінети': 'accs'}
 MENU_ROWS = [['📊 Моя статистика', '📉 Чому я в мінусі'], ['🏆 Топ офери', '🌍 Топ гео'], ['🖼 Мої креативи', '🔥 Що зливає зараз'],
-             ['💡 Що запустити / вимкнути', '⚖️ Беззбиткова CPL'], ['🏅 Моє місце в команді', '🏦 Мої кабінети']]
+             ['💡 Що запустити / вимкнути', '⚖️ Беззбиткова CPL'], ['🏦 Мої кабінети']]
 QCMD = {'stat': 'stat', 'minus': 'minus', 'offers': 'offers', 'geo': 'geo', 'creos': 'creos', 'now': 'now', 'launch': 'launch',
         'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start'}
 QKW = [('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
        ('be', ['беззбит', 'безубыт', 'ціна рег', 'вартість рег', 'cpl']), ('creos', ['крео', 'креатив']), ('offers', ['офер', 'оффер', 'offer']),
-       ('geo', ['гео', 'geo', 'країн', 'стран']), ('now', ['злива', 'слива', 'зараз', 'сейчас']), ('rank', ['місце', 'место', 'рейтинг']),
+       ('geo', ['гео', 'geo', 'країн', 'стран']), ('now', ['злива', 'слива', 'зараз', 'сейчас']),
        ('accs', ['кабінет', 'кабинет', 'бан', 'акк', 'баланс']), ('stat', ['стат', 'roi', 'рой', 'профіт', 'профит'])]
 QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мінусі'), ('offers', 'Топ офери'), ('geo', 'Топ гео'), ('creos', 'Мої креативи'),
-         ('now', 'Що зливає зараз'), ('launch', 'Що запустити / вимкнути'), ('be', 'Беззбиткова CPL по гео'), ('rank', 'Моє місце в команді'),
+         ('now', 'Що зливає зараз'), ('launch', 'Що запустити / вимкнути'), ('be', 'Беззбиткова CPL по гео'),
          ('accs', 'Мої кабінети'), ('menu', 'Меню')]
 QOUT = []   # (chat, text, with_keyboard)
 KB = json.dumps({'keyboard': [[{'text': t} for t in r] for r in MENU_ROWS], 'resize_keyboard': True, 'is_persistent': True}, ensure_ascii=False)
@@ -922,7 +922,7 @@ MENU_TXT = ("🤖 <b>Питай бота про свою статистику</b
             "⏱ Відповідь приходить з найближчою щогодинною перевіркою — до години.\n\n"
             "📊 статистика: факт / з дольотами / прогноз\n📉 чому в мінусі: де втрачаєш і чому (дорога рега, approve, слабкий офер)\n"
             "🏆 / 🌍 твої та командні топ-офери й гео\n🖼 креативи: що тягне, що зливає\n🔥 пачки, що зливають сьогодні\n"
-            "💡 що запустити / вимкнути\n⚖️ беззбиткова ціна реги по гео\n🏅 твоє місце в команді\n🏦 кабінети: бани, оплата, баланс")
+            "💡 що запустити / вимкнути\n⚖️ беззбиткова ціна реги по гео\n🏦 кабінети: бани, оплата, баланс")
 
 def fetch_updates():
     """getUpdates from stored offset; hourly runs advance the offset, --daily/--dry only peek"""
@@ -1283,7 +1283,7 @@ def answer_questions(upd, ads, ads2, accs):
     ann = S.setdefault('qa_ann', [])
     for h in HEADS:
         if h not in ann:
-            QOUT.append((h, MENU_TXT + "\n\n<i>Тобі й Максиму відповіді — по всій команді; по конкретному баєру: /minus імʼя, /stat імʼя…</i>", True)); ann.append(h)
+            QOUT.append((h, MENU_TXT + "\n\n<i>Тобі й Максиму відповіді — по всій команді; по конкретному баєру: /minus імʼя, /stat імʼя…; рейтинг баєрів: /rank</i>", True)); ann.append(h)
     if CFG.get('qa_announce'):
         for b in BUY:
             for c in buyer_chats(b):
@@ -1306,6 +1306,7 @@ def answer_questions(upd, ads, ads2, accs):
         ql.append({'d': str(TODAY), 'h': LNOW.hour, 'n': n or 'HEAD', 'q': key, **({'t': (m.get('text') or '')[:80]} if key == 'unknown' else {})})
         if (chat, key, n) in done: continue
         done.add((chat, key, n))
+        if key == 'rank' and not head: key = 'menu'      # ranking is for head/CEO only
         if key == 'start': continue      # welcome is sent by discover_chats / announce
         if key in ('menu', 'unknown'):
             pre = "Не зрозумів питання 🙈 Обери кнопку або сформулюй інакше.\n\n" if key == 'unknown' else ''
