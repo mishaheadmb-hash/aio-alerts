@@ -1,0 +1,163 @@
+# Andromeda Guide.pdf — сырой текст
+Источник: раздаточный материал курса. Структурированный конспект — в slides/ или docs/.
+
+## Текстовый слой PDF (точный текст)
+
+Meta’s Algorithm Updates in 2025: Andromeda roll-out
+
+ Background                                                How advertising logic changed
+ Meta updated its algorithm for creatives              1   Old system: find 1 winning creative > scale until exhaustion
+ performance
+                                                       2   New system: no single winner; algorithm rotates diverse messages
+ • Rolled out globally in September 2025
+                                                           •    Requires 15+ distinct “motivations”, not 5 variations of one idea
+ • Replaced Meta’s entire creative-recommendation          •    Punishes “one-size-fits-all” messaging and shallow creative tweaks
+   system
+                                                           Impact on campaigns
+ • Introduced multi-vector semantic ranking and            •    CPMs and CPA spiked across accounts
+   enforced creative diversity
+                                                           •    Budget distributed evenly > old optimization tactics don’t work
+ • “Punishes” repetitive or generic AI ads
+                                                           •    Generic creatives collapsed; small niche segments perform better
+ Why Meta introduced Andromeda
+                                                           Winners                                  Losers
+ • 10,000× increase in ad creative volume due to
+   generative AI tools boom – Old system got               • Brands with deep customer insight      • Generic advertisers (“broad appeal”)
+   overwhelmed by near-identical creatives                 • Advertisers testing message variety,   • AI-spammy creative workflows
+                                                             not design variety
+ • New system designed to reward uniquely                                                           • Teams relying on 1–2 “hero
+                                                           • Businesses producing genuinely           creatives” that used to scale
+   differentiated messages                                   distinct problem-solving angles
+ • Filters out mass-produced, “templated” AI content
+
+                                                                                                                                       1
+
+
+--- [новая страница] ---
+
+Ad delivery chain and introduction of retrieval stage
+
+     Ad delivery chain                               Andromeda’s role in the retrieval stage
+                                                     • Andromeda now activates at the very first step of ad
+1•   Retrieval (Meta Andromeda)                        delivery - the retrieval stage                                      Critical implication:
+     This is the first stage, where the system       • From tens of millions of potential ads, it narrows the pool
+     selects ads from tens of millions of              to a few thousand candidates, after which other models              If Andromeda does
+     candidates into a few thousand relevant           handle ranking and auctioning
+     ad candidates - Here, Andromeda                                                                                       not select your ad
+                                                     • Its core strength is the ability to process vast creative
+     determines which ads make it into the
+     candidate pool at all                             volumes and richer behavioral signals, creating tighter, near-      into the shortlist, it will
+                                                       real-time matches between a user’s intent and an ad                 never reach ranking
+2•   Ranking (Meta Lattice + GEM)
+     In this stage, Lattice and GEM evaluate                                                                               or the auction -
+     the shortlisted candidates based on           The impact
+     their likelihood to convert, their value to                                                                           Retrieval is now the
+     the advertiser, and their relevance to        • More relevant ads consistently reach the shortlist                    first true filter
+     the user
+                                                   • Users receive higher-quality, contextually appropriate
+3•   Delivery (Sequence Learning)                    impressions                                                           (didn’t exist in previous
+     Sequence Learning takes into account                                                                                  algorithm logic)
+                                                   • Advantage+ and GenAI creatives are easier now for the system to
+     the user’s actions before and after             interpret, which improves its ability to match each creative to the
+     seeing an ad to choose the right                users most aligned with that message
+     message at the right moment
+
+                                                                                                                                                       2
+
+
+--- [новая страница] ---
+
+How to manage the new algorithm: 2 different approaches suggested by
+market based on existing knowledge & tests
+More fit for high-volume production with substantial creative team capacity   For smaller marketing/creative teams - especially on the scaling stage
+
+           Approach 1: High-volume creative production                                        Approach 2: Deep creative diversity
+• Overwhelm the algorithm with a constant flow of new creatives - The         • Design fewer ads but each one communicates a completely different
+  goal is to always have a large pool of fresh ads for Meta to rotate           message for different audience - different motivations, different contexts,
+                                                                                different problems your audience faces
+• Focus on rapid production cycles, fast iteration, & continuous uploading
+                                                                              • The goal is not quantity but clear message diversity: every ad should
+• The underlying logic: feed Meta with abundance of creatives – so
+                                                                                resonate with a distinct trigger or customer situation
+  algorithm always finds something new to match with every micro-
+  segment                                                                     • Aligns with Andromeda’s semantic mapping logic by feeding the algorithm
+                                                                                messages for many micro-segments, not one
+                                     Pros                                                                          Pros
+• High adaptability: new creatives quickly replace under-performers           • Much easier to sustain for small or mid-sized teams - Team creates
+                                                                                meaningfully different ideas, not endless variations
+• Increased testing surface > more chances to hit unexpected winning
+  angles                                                                      • Higher conceptual quality: each ad is rooted in a real customer insight
+• Works well for products with broad audience appeal                          • Builds deeper long-term understanding of customer motivations
+                                     Cons                                                                         Cons
+• Extremely resource-intensive (designers, UAMs, editors, copywriters) -      • Requires strategic thinking, customer research and insight
+  Not sustainable for small teams, but can be leveraged by AI                 • Creative development cycles may be slower due to the need for real
+• Creative quality can drop under speed pressure                                differentiation
+• Risk of producing “different-looking but same-message” creatives that       • Harder for businesses that don’t truly know their customer personas
+  still get penalized
+
+                                                                                                                                                        3
+
+
+--- [новая страница] ---
+
+Why creative diversity is still important in both approaches
+
+           Cosmetic variation no longer works                                     Creative itself is the new targeting
+
+What no longer counts as diversity                              Shift from “more ads” to “structured hypotheses”
+• Minor tweaks (colors, layout, first frame) are not            • Meta is not asking for quantity but for 15+ meaningfully different hypotheses
+  recognized as new hypotheses                                  • Every creative now represents a specific deliberate message
+• Recolored or rearranged versions of the same banner           What defines a creative hypothesis
+• Superficial edits that do not expand the “user ×              • A different offer or proposition
+  creative × context” combination
+                                                                • A different psychological trigger (pain point, benefit, urgency, proof)
+What real creative differentiation requires (diversity =
+new stories, not new skins)                                     • A different storytelling approach (problem-solution, demo, testimonial)
+• A completely new angle or narrative                           What must change inside the creative – Everything previously controlled in
+                                                                targeting must now be embedded in the creative itself
+• A different visual language, tone, or style
+                                                                • The user persona
+• A different content format works well with
+  combination of various: (UGC, creator-led, carousel)          • The pain point being activated
+Why andromeda demands such diversity                            • The context or environment of the user
+• Meta explicitly links Andromeda to creative diversification   What to focus on going forward
+  – The system is designed to leverage the explosion of         • Build a portfolio of creative hypotheses: Move from ad production to a systematic
+  GenAI creatives, not collapse under them                        hypothesis engine aligned to motivations, triggers, contexts and funnel stages
+• The more conceptually different creatives you provide,        • Expand your visual and narrative toolkit: Test new formats, tones, visual
+  the more matching combinations the AI can test                  approaches and storytelling patterns to create real diversity
+
+                                                                                                                                                  4
+
+
+--- [новая страница] ---
+
+Clear change in rules & approaches to creatives production that can help
+to succeed in Post-Andromeda Meta world
+
+  Works for Old Meta Algorithm                                        Works in New Andromeda
+  Generic-format, broad-appeal ads and low testing                    Persona- led ads with high-volume testing to find and scale
+  volume.                                                             top performers.
+
+     Creative strategy based on generic formats                           Persona-driven creative strategy
+        Ads are mostly built around broad concepts such as                   Ads are designed around clearly defined customer
+        UGC, unboxing videos, and simple product showcases,                  personas, ensuring that visuals, copy, and offers speak
+        without a clear link to specific customer types.                     directly to specific segments and their context.
+
+     Limited testing volume per ad set                                    High-velocity creative testing
+        Each ad set typically includes only 3 - 5 variations, which          Each ad set systematically launches 20 - 30 fresh
+        slows down learning and reduces the chances of quickly               creatives, enabling faster learning cycles and a much
+        finding strong winners.                                              higher chance of discovering high-performing ads.
+
+     Narrow message testing                                               Concept-level experimentation to avoid fatigue
+        Experiments focus mainly on changing headlines while                 Both headlines and underlying creative concepts are
+        leaving the rest of the creative concept unchanged, so               varied, allowing teams to test new angles, stories, and
+        only a small part of the messaging is actually tested.               formats and reduce the risk of creative fatigue.
+
+     Broad, non-targeted appeal                                           Pain-point-focused messaging
+        Ads are designed for a wide audience with generic value              Ads are tailored to concrete customer pain points and
+        propositions, which often leads to higher spend on people            objections, improving relevance, click-through rates, and
+        who are not an ideal fit.                                            overall efficiency of spend.
+                                                                                                                                    5
+
+
+--- [новая страница] ---

@@ -1,0 +1,203 @@
+# CES-Score_Guide.pdf — сырой текст
+Источник: раздаточный материал курса. Структурированный конспект — в slides/ или docs/.
+
+## Текстовый слой PDF (точный текст)
+
+CES/ACE/PQ Score Guide
+
+                            Useful links:
+●​ View your customer experience insights;
+●​ About Customer Experience Score;
+●​ Best practices for positive customer feedback and a high-trust ad
+   ecosystem.
+
+                            Useful links:
+●​ View your customer experience insights;
+●​ About Customer Experience Score;
+●​ Best practices for positive customer feedback and a high-trust ad
+   ecosystem.                                                          1
+
+                                                                       1
+
+
+--- [новая страница] ---
+
+   -​    CES its internal platform metric shows how satisfied users are after they interact
+                                   1. What is CES?
+         with a business through Meta ads.
+   -​ Meta collects this feedback through surveys sent to users after they interact with
+CES means Customer Experience Score. Previously, it was also called ACE or PQ score.
+      ads, products, websites, apps, purchases, leads, or other business experiences.
+      CES is becoming more important for Meta’s ad auction and may affect
+  -​ points:
+Main
+      marketing performance.
+  -​ CES its internal platform metric shows how satisfied users are after they interact
+         with a business through Meta ads.
+   -​    Meta collects this feedback through surveys sent to users after they interact with
+         ads, products, websites, apps, purchases, leads, or other business experiences.
+   -​    CES is becoming more important for Meta’s ad auction and may affect
+         marketing performance.
+                         2. Why is Meta pushing CES?
+The platform wants to reward advertisers who create a trusted user experience and
+make it harder for low-quality advertisers to scale cheaply.
+
+For us, the practical meaning is simple:
+
+                         2. Why is Meta pushing CES?
+        Meta is not only looking at whether the ad converts. It is also looking at what
+     happens to the user after the interaction.
+The platform wants to reward advertisers who create a trusted user experience and
+make
+If usersitfeel
+           harder for misled,
+               upset, low-quality advertisersignored,
+                              overcharged,     to scaleor
+                                                        cheaply.
+                                                          disappointed, this can become a
+negative quality signal in the auction.
+For us, the practical meaning is simple:
+
+        Meta is not only looking at whether the ad converts. It is also looking at what
+        happens to the user after the interaction.
+
+                 3.misled,
+If users feel upset, Whyovercharged,
+                           does CESignored,
+                                     matter     for business?
+                                            or disappointed, this can become a
+negative quality signal in the auction.
+Based on current Meta communication, CES mainly affects the auction and
+
+                                                                                              2
+
+
+--- [новая страница] ---
+
+                  3. Why does CES matter for business?
+Based on current Meta communication, CES mainly affects the auction and
+performance. A weak CES can make traffic more expensive and harder to scale.
+
+                                                                                         2
+It potentially may affect:
+
+   ●​ CPM;
+   ●​ CPA;
+   ●​ delivery;
+   ●​ auction competitiveness;
+   ●​ long-term ROI;
+   ●​ quality of the audience.
+
+A better CES can help Meta see the business as a more trusted advertiser and may
+improve cost efficiency over time.
+
+At the moment, CES does not seem to directly affect ads and ad account health status
+(ad rejections/account bans).
+
+Based on market discussions, it also looks like many subscription products may already
+be in the bottom buckets or close to them. Some may be in a slightly better bottom
+20–40% range, but the overall market pressure on subscription products seems high.
+
+This means CES should be treated as a long-term performance risk, not as a one-time
+Meta report issue.
+
+                                                                                         3
+
+
+--- [новая страница] ---
+
+                        4. How Meta measures CES?
+Meta doesn`t disclose the full formula of the CES calculation or impacts for auctions.
+
+What we know:
+
+   ●​ Within the CES score, you compete with all advertisers on the platform, not only
+      with advertisers from your own niche.
+   ●​ CES is mainly based on user survey feedback.
+   ●​ The score is calculated and impacted at the level of ad + user.
+   ●​ Page-level or ad-account-level in CES reports from Meta are only aggregated
+      for visibility.
+   ●​ If we do not see a score in a CES report from Meta, it does not mean the score
+      doesn`t exist.
+   ●​ It may only mean Meta doesn`t yet have enough statistically significant
+      feedback. Meta does not disclose exact thresholds for getting CES Score visibility
+      in the CES reports.
+   ●​ Quality Ranking should not be used as a proxy for CES, because Meta said these
+      signals do not necessarily correlate.
+
+                                                                                         4
+
+
+--- [новая страница] ---
+
+                          5. How the survey works
+
+Meta usually sends surveys for users 14–60 days after meaningful interaction.
+
+Meta doesn`t fully explain what “meaningful interaction” means. It may include
+purchase, install, lead, communication, sharing personal information, or even
+meaningful ad engagement.
+
+One additional hypothesis from Meta-side technical discussions is that the survey trigger
+may depend not only on user behavior inside Meta, but also on events advertisers send
+to Meta about the user. In other words, advertiser-side events may help Meta
+understand whether a “meaningful interaction” happened.
+
+This is only a hypothesis, not a confirmed rule. But it means businesses should be
+thoughtful about event quality, event mapping, and what signals are sent to Meta.
+
+The most important question on the survey is the first one: whether the user was
+satisfied/neutral/dissatisfied with the experience (screen).
+
+Other survey questions give Meta more context, but do not generally impact the score.
+
+                                                                                       5
+
+
+--- [новая страница] ---
+
+Typical negative feedback categories include:
+
+   ●​ unexpected charges;
+   ●​ payment or refund issues;
+   ●​ poor customer support;
+   ●​ misleading marketing;
+   ●​ product not as advertised;
+   ●​ low product or service quality;
+   ●​ privacy or safety concerns;
+   ●​ delivery or logistics issues.
+
+For our digital subscription products, the biggest risk areas are usually:
+
+   1.​ unexpected charges;
+   2.​ poor support;
+   3.​ gap between ad promise and real product experience.
+
+                                                                             6
+
+
+--- [новая страница] ---
+
+               6. Reporting, visibility, and dashboard
+
+Meta currently shares CES reports on a monthly basis (approximately around the 10th of
+each month).
+
+They provide visibility into user feedback, showing where the business falls within the
+bottom/top buckets compared to all advertisers on the platform.
+
+Reports may include bottom/top-bucket comparisons:
+
+   ●​ business-level breakdowns;
+   ●​ page-level visibility;
+   ●​ ad-account-level visibility, if there is enough feedback;
+   ●​ geo breakdowns;
+   ●​ complaint categories;
+
+CES and bottom/top advertiser buckets on page/ad account/geo/compliant category
+level are benchmarked against advertisers broadly, not only against our niche.
+
+                                                                                          7
+
+
+--- [новая страница] ---

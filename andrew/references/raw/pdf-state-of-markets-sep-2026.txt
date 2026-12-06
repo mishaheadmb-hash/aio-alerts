@@ -1,0 +1,1074 @@
+# State-of-Markets-Sep-2026.pdf — сырой текст
+Источник: раздаточный материал курса. Структурированный конспект — в slides/ или docs/.
+
+## Текстовый слой PDF (точный текст)
+
+September 2o26
+
+
+--- [новая страница] ---
+
+                                 Important Disclosures
+  This presentation is provided for informational purposes only. Furthermore, this content is not investment
+advice, nor is it intended for use by any investors or prospective investors in any a16z funds. This presentation
+   may link to other websites or contain other information obtained from third-party sources - a16z has not
+    independently verified nor makes any representations about the current or enduring accuracy of such
+      information. Any investments or portfolio companies mentioned, referred to, or described are not
+representative of all investments in vehicles managed by a16z; visit https://a16z.com/investment-list/ for a full
+            list of investments. Other important information can be found at a16z.com/disclosures.
+
+Any segmentation of market performance or financials for tech and non-tech is for illustrative purposes only.
+  The tech universe of companies was designed to capture publicly traded technology companies identified
+through third-party industry classifications and other publicly available information. Industry classifications
+    are not standardized, and thus the universe may not be exhaustive, and companies may reasonably be
+  included, excluded or categorized diﬀerently by other lists or indexes. The company list is available upon
+request. Performance data and consensus estimates are sourced from S&P Capital IQ, as of the date indicated.
+
+
+--- [новая страница] ---
+
+    Table of Contents
+
+     01          Tech Is The Everything Cycle
+
+     02          AI Is A Generational Platform Shift
+
+     03          Capex Is Working
+
+     04          Atoms Are So Back
+
+     05          SaaSpocalypse? More Like SaaS-Prove-It
+
+     06          Take a Walk On The Private Side
+
+     07          It’s A Brave New World For Startups, Too
+
+     08          PrivateCos Telling The Macro Story
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   3
+
+
+--- [новая страница] ---
+
+Tech Is The Everything Cycle
+
+
+--- [новая страница] ---
+
+    Tech Is The
+    Everything Cycle
+     Tech has gone from a “cottage industry” to the
+     prime mover in the global economy. At this point,
+     every company is, in some sense, a tech
+     company–you’d be hard-pressed to find a truly
+     pen n’ paper business.
+
+     More than any other sector, tech is driving
+     investment, R&D cycles, earnings growth and
+     margin expansion. The largest, most profitable,
+     and fastest-growing companies the world has
+     ever known, are tech companies. The AI
+     infrastructure buildout alone is responsible for all
+     or nearly all of net-new construction spending,
+     blue collar job-growth, durable goods imports,
+     net-new IG-issuance, etc. AI infra is arguably the
+     only pro-cyclical impulse firing in the economy
+     right now.
+
+     The point is that tech has left the cottage. Tech is
+     the Everything Cycle now, and it’s not looking back.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   5
+
+
+--- [новая страница] ---
+
+    The World’s Largest Companies Are Tech Companies
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   6
+
+
+--- [новая страница] ---
+
+    Tech Drives Value Creation & Earnings Growth
+    Tech Cos are driving the lion’s share of value creation and earnings growth, and have been for at least a decade.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                              7
+
+
+--- [новая страница] ---
+
+    Tech Drives Margin Expansion
+    Margins are historically wide, and while nearly every sector has seen margin expansion recently, tech has been the standout.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                         8
+
+
+--- [новая страница] ---
+
+    . . . Leading To (Very) Strong Fundamental Performance
+     Tech (and Energy) are leading earnings growth, but growth is broad-based: 94% of S&P500 companies met or beat EPS estimates.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                          9
+
+
+--- [новая страница] ---
+
+    Hard To Call It A “Bubble”
+     The market keeps setting new ATHs, but it’s profits, not prices doing the work. Despite growing profits (oﬀ an already high base),
+     multiples have actually compressed, while performance is driven entirely by earnings growth
+
+                                 While Earnings Grow–oﬀ an already high base–multiples continue to compress
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                                10
+
+
+--- [новая страница] ---
+
+    Multiple Compression Across the Board, But Especially Tech
+    Tech is up by more than 20% on the year, even with multiples ~20% below their 5-year average
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                         11
+
+
+--- [новая страница] ---
+
+    The Market Is Not a
+    Mag-Whatever Story,
+    Anymore
+     Last year, performance and returns was a
+     concentrated story: the Mag 7 dominated
+     the field.
+
+     This year, the field has raced ahead, while
+     the biggest tech companies have lagged the
+     indexes. The most straightforward
+     explanation for the shift is unpacked in the
+     next section: hyperscalers are pouring
+     their profits into the AI buildout.
+
+     Hyperscaler spending has been driving
+     semiconductor earnings to unprecedented
+     heights, and market returns have followed
+     the money.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   12
+
+
+--- [новая страница] ---
+
+    Momentum, Retail, and Leverage
+    Retail continues to be an important mover-of-markets, where leverage and momentum contribute to increased volatility. Unlike the
+    meme-stonk era, retail has piled into the consensus themes.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                             13
+
+
+--- [новая страница] ---
+
+AI Is A Generational
+Platform Shift
+
+
+--- [новая страница] ---
+
+    We’ll Let You In On A Little Secret: AI Capex is Big. Really Big.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.              15
+
+
+--- [новая страница] ---
+
+    We Keep Underestimating The Capex To Meet Demand
+    Every year the street tries to forecast capex, and every year that forecast has fallen short. Demand for compute, and to some
+    extent, prices, has lifted investment into Jackie Wilson territory: higher and higher.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                          16
+
+
+--- [новая страница] ---
+
+    Capex Is Eating Hyperscaler Cashﬂows (For Now)
+    Surging profits for hyperscalers have funded the lion’s share of capex, the flipside of which has been a steep drop in FCF that is
+    expected to persist until ~2028.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                               17
+
+
+--- [новая страница] ---
+
+    Debt Markets Step In (On and Off Balance Sheet)
+    With hyperscaler cash fully-tapped, credit markets have sprung to life. Lending to Uncle Sam is no longer the only game in town.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                             18
+
+
+--- [новая страница] ---
+
+    Hyperscaler ROE Still
+    Higher Than Their
+    Cost of Borrowing
+     Debt certainly raises the stakes, and the
+     numbers are big, but what ultimately matters is
+     the return on investment. For now, hyperscaler
+     ROIC is well-above their cost of borrowing.
+
+     These are (again) historically profitable
+     companies, which until recently, borrowed very
+     little. They are borrowing to invest in hard assets
+     that are generating steady (and rising)
+     cashflows. It’s a combination that lenders know
+     and love.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   19
+
+
+--- [новая страница] ---
+
+    Capex Is Having A Positive Impact
+    On The Broader Economy
+    The AI buildout has led to a run on skilled labor, with a big
+    premium to hard hat wages.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.          20
+
+
+--- [новая страница] ---
+
+    Surprise! Data Centers May Be Lowering Your Electricity Bill
+    Electricity costs, too, have come down due to economies of scale: a large, steady source of electricity demand covers an outsized
+    share of the grid’s fixed costs, easing the burden on ratepayers.
+
+                                                                  "We estimate for every 10% increase in data
+                                                                center capacity average residential retail prices
+                                                                 fell by approximately 0.4% on average . . . The
+                                                                result is interpreted thus: from 2019 to 2024 the
+                                                                  average residential customer lived in a state
+                                                                 where data center capacity grew 160%, which
+                                                                         caused their rates to fall by 6%."
+
+                                                                       Have Data Centers Raised Your Electric Bill?
+                                                                               Watten, Bistline, Blanford (Aug. 24, 2026)
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                              21
+
+
+--- [новая страница] ---
+
+Capex is Working
+AI Is Showing Up Everywhere
+
+
+--- [новая страница] ---
+
+    Revenue Growth Is Unprecedented For Speed and Scale
+    The justification for all this investment is straightforward: demand for AI is like nothing we’ve ever seen.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                         23
+
+
+--- [новая страница] ---
+
+    Hyperscalers Keep Saying The Same Thing: Demand > Supply
+    Cloud revenue backlogs have doubled yoy, and while cashflow is near-negative for now, it’s expected to come roaring back in
+    two-years’ time.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                        24
+
+
+--- [новая страница] ---
+
+    Neoclouds Are Also Growing Historically Quickly
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   25
+
+
+--- [новая страница] ---
+
+    Reports Of GPU
+    Obsolescence Are Greatly
+    Exaggerated
+     Every new generation of chips was supposed to
+     render the older generations obsolete, the bears
+     claimed. “The depreciation schedules keep getting
+     longer–what is this chicanery?!” they howled.
+
+     It turns out that depreciation schedules might not
+     be long enough. As demand for compute keeps
+     accelerating, GPU rental prices and residual values
+     keep climbing and/or holding steady, even for the
+     oldest generation of chips.
+
+     It’s not chicanery, so much as simple unit
+     economics, that have made all this capital allocation
+     look pretty smart, thus far.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   26
+
+
+--- [новая страница] ---
+
+    Despite All The Demand, It’s Still So Early
+    AI adoption is broad and impactful, but still relatively shallow.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.              27
+
+
+--- [новая страница] ---
+
+    Anecdata Around AI ROI Abound
+
+              AI Shopping & Ads                          AI Ad Performance                      AI Ad Performance                      AI ACV & Deployments                        AI Underwriting
+
+        “...customers who use Alexa for                 “...GEM… a 15% uplift in            “...Sidekick…drove like an 8%          “ServiceNow AI crossed $1 billion in   Aﬃrm used the model to approve. . .
+       shopping spend an average of over              conversations on Facebook”         increase in new merchants reaching         annual contract value in Q2 2026”     applications that its existing system
+              40% more per order…”                                                             5 orders within 15 days.”                                                   would have declined, including . . .
+                                                    “...Advantage+… 13% incremental                                                          Earnings release             limited credit histories and no FICO
+              “Ads Agent…6% lower                 lift in purchases and a 16% increase       “AI search…80% higher than                                                    scores. . . that produced 3.4% more
+             cost-per-acquisition…”                    in add-to-cart conversions.”          traditional organic search.”              “...Agentic deployments of           completed purchases, and those
+                                                                                                                                   ServiceNow AI increased ninefold in     additional loans performed better
+        Earnings Release, Amazon, Q2, July          Susan Li, CFO, Meta, Q2, July 2026   Harley Finkelstein, President, Shopify,             just 9 months.”                 than a comparable expansion."
+                      2026                                                                          Q2, August 2026
+                                                                                                                                    Bill McDermott, Chairman and CEO,          Company release Sept. 2026
+                                                                                                                                          ServiceNow, Q2, July 2026
+
+             AI Claims Handling                              AI Cost Efficiency                   CoCo Adoption                       Copilot Revenue & Seats                        AI Shopping
+
+       “Our LAE ratio declined to a record           “...AI also continued to drive       “CoCo surpassed 9,100 accounts…          “...GitHub Copilot… Copilot revenue     "The number of customers using
+       low 5%... continued advances in AI         outsized eﬃciency gains…reduced        adding more than 2,000 accounts in                 accelerated over 60%           Sparky is up 70% from last year…”
+        and automation across our claims           our cost to serve…10% for each of            the quarter alone…”                        quarter-over-quarter.”
+                   operation…”                            the last four years.”                                                                                           “...Customers and members who use
+                                                                                         Earnings release, Snowflake, Q2 FY27,     “...We now have over 30 million paid      Sparky for shopping spend 40%
+         Shareholder letter, Lemonade, Q2,             Chris Britt, CEO, Chime, Q2,                 September 2026                     Microsoft 365 Copilot Seats…”          more per order than other who
+                    July 2026                                  August 2026                                                                                                               don’t.”
+                                                                                                                                    Satya Nadella, Chairman and CEO,
+                                                                                                                                      Microsoft, Q4 FY26, July 2026          John Furner, President and CEO,
+                                                                                                                                                                              Walmart, Q2 FY27, August 2026
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                                                                                                        28
+
+
+--- [новая страница] ---
+
+    Enterprise AI
+    Spending Has Plenty
+    of Room-to-Run
+     Most companies are not cost-constrained,
+     and intend to spend more on AI.
+
+     In the big scheme of things, AI spend is a
+     tiny share of the overall cost stack.
+
+     Consider that cloud reached ~4% of IT
+     spend in year two. Most estimates of AI
+     spend are below that, and TAM for AI is
+     considerably larger than IT budgets.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   29
+
+
+--- [новая страница] ---
+
+    Let’s Just Say That There Were Signs
+    Elsewhere, there’s been an explosion of code, and a surge in entrepreneurship.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                           30
+
+
+--- [новая страница] ---
+
+    AI Intensity Leads to MORE Hiring, Especially For SWEs
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   31
+
+
+--- [новая страница] ---
+
+    More Signs That We’re Still Early:
+    Beneath the Surface, AI Is Not Normal
+    The impressive aggregate picture actually obscures what is going on
+    beneath the surface: adoption is wide, but mostly shallow (for now).
+
+    Growth is driven by a tiny share of power-users, who are unlocking
+    more value with increasingly sophisticated tools and
+    implementations.
+
+    As the cost of intelligence falls, demand continues to increase for
+    both frontier and non-frontier models. Agents especially are driving
+    parabolic growth in token demand, as routing, caching, and other
+    eﬃciency gains, make them economically viable. It’s Jevons
+    Paradox in real-time.
+
+    The exponential increase in demand is driving the price of
+    compute upwards–even 4-5 yo GPUs cost roughly the same as they
+    did a year ago.
+
+    And all of this is driven by just the top 1% of users, who are only
+    beginning to scratch the surface of what’s possible. Eventually, the
+    rest of the market will catch on (or else be left behind).
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                 32
+
+
+--- [новая страница] ---
+
+    Power Users Are
+    Pulling Away
+     A tiny fraction are using orders of
+     magnitude more AI than the field,
+     and the gap has been widening
+     since early this year.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   33
+
+
+--- [новая страница] ---
+
+    Jevons Paradox: Cheaper Intelligence, More Demand
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   34
+
+
+--- [новая страница] ---
+
+    Cheaper Tokens
+    Have Ushered In
+    The Age of Agents
+     . . . and Token Demand Goes (Even
+     More) Parabolic
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   35
+
+
+--- [новая страница] ---
+
+    Instead of Open v. Closed, Why Not Both?
+     Cheaper intelligence is expanding the surface area of demand,     In the bigger scheme of things, open-weight tokens are
+     which means that model competition is not a zero-sum-game.        increasing share, but overall token spend is increasing, as well,
+                                                                       with frontier models still capturing a premium for frontier
+     To the contrary, tiered performance and pricing is giving firms   problems.
+     more opportunities to unlock use-cases, up and down the
+     value chain.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                                 36
+
+
+--- [новая страница] ---
+
+    As Users
+    Optimize Their
+    Spend, Demand
+    for Compute
+    Only Builds
+     Like GPUs, older models are far
+     from obsolete. As the overall cost of
+     intelligence falls, the pie keeps
+     growing, with frontier and
+     non-frontier models splitting share.
+
+     Increased eﬃciency begets more
+     demand, driving compute prices
+     steadily upwards.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   37
+
+
+--- [новая страница] ---
+
+    On the
+    Consumer Side,
+    Things Are (Also)
+    Just Getting
+    Started
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   38
+
+
+--- [новая страница] ---
+
+    Consumer AI: Search Referrals Gaining (but still very small)
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.         39
+
+
+--- [новая страница] ---
+
+    Waiting for the SuperApp: Muse Has Entered the Chato
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   40
+
+
+--- [новая страница] ---
+
+    Not The First Capex Rodeo: Semis Led Software Before
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   41
+
+
+--- [новая страница] ---
+
+Atoms Are So Back
+AI has led to a broader rotation from bits to atoms
+
+
+--- [новая страница] ---
+
+    Follow The Money
+     Returning to markets, all of this AI supply and demand, has had a
+     profound impact on the types of businesses that are driving
+     performance. For more than a decade, software was the star of the
+     show, but with the advent of AI, hardware has taken center stage.
+
+     The multi-trillion capex super-cycle has caused a surge in
+     demand for, among other things, GPUs, HBM memory, power
+     components, skilled trades, and even copper, that has far
+     outstripped supply. The result has been historic earnings growth
+     for traditionally sleepy, cyclical sectors, and stock prices have
+     responded, accordingly.
+
+     To be clear, it’s not only AI-infra driving the rotation from Bits to
+     Atoms. EVs and solar power have also precipitated a massive grid
+     glow-up. Defense spending is on the rise. Rockets and robots are
+     both emerging new frontiers. Global politics and secular aging
+     have lent urgency to the task of rebuilding an industrial base that
+     will support core manufacturing, innovation, and automation.
+
+     We’ve entered a new cycle of real assets, and while tech is running
+     through all of it, capital-light bits is no longer the (only) name of
+     the game. Another Age of Atoms has arrived.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                   43
+
+
+--- [новая страница] ---
+
+    Follow The Money:
+    Capex → AI infra (cont.)
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   44
+
+
+--- [новая страница] ---
+
+    The Rotation From Bits to Atoms Is More Than Just Chips
+    Infrastructure and industrial needs are massive. Globally, ~$90T of investment is necessary by 2040.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                 45
+
+
+--- [новая страница] ---
+
+    A Growing Manufacturing Base
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   46
+
+
+--- [новая страница] ---
+
+    Electriﬁcation of Everything
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   47
+
+
+--- [новая страница] ---
+
+    Rockets To More Than Just The Moon
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   48
+
+
+--- [новая страница] ---
+
+    We’re Going To
+    Need More
+    Robots, And Those
+    Robots Need More
+    Parts
+    AI is triggering another great wave
+    of automation and robotics. As of
+    now, most of the supply chain is
+    overseas. That’s changing.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   49
+
+
+--- [новая страница] ---
+
+    Robotaxis Inbound
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   50
+
+
+--- [новая страница] ---
+
+    Rising Defense Spending
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   51
+
+
+--- [новая страница] ---
+
+    The Rotation To Atoms Has
+    Flipped The Field In Markets
+    Unsurprisingly, this great leap forward in Atoms
+    investment is showing up in market pricing. After a
+    decade-long of capital-light dominance, capital-heavy
+    businesses have flipped-the-field.
+
+    It’s not that capital-light businesses (like software) have
+    performed poorly (SaaSpocalypse notwithstanding), so
+    much as tech’s largest and most profitable
+    companies–and thereby the world’s largest and most
+    profitable companies–are pouring those profits into
+    hardware like never before.
+
+    The net result is the AI Supply Chain has been the
+    winning trade, thus far. That’s the chipmakers, the
+    optical interconnectors, the turbine shippers, the liquid
+    coolers, and everything in between.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.        52
+
+
+--- [новая страница] ---
+
+    The AI Supply Chain Has Been
+    The Winning Trade
+    . . . and there’s been no bigger winner than memory.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   53
+
+
+--- [новая страница] ---
+
+    What If Semis Are Still Cheap?
+     The funny thing is, though, that as stellar as market                         But capex shows no indication of a slowdown any time
+     performance has been, there’s an argument that it hasn’t been                 soon, and if demand for intelligence is indeed infinite, then
+     stellar enough. Forward earnings multiples for some of the                    this cycle may not be like the other cycles.
+     largest chipmakers, are well-below what the sky high
+     expectations for earnings growth would normally predict.
+
+     There too the reason is fairly straightforward: demand is highly
+     contingent on hyperscaler capex, and seasoned investors in
+     cyclicals are always wary of the cycle’s peak.
+
+                                                             It’s also true that
+                                                             necessity is the
+                                                             mother of
+                                                             invention, and
+                                                             with great profit
+                                                             margins, one can
+                                                             expect great
+                                                             eﬃciency gains for
+                                                             power, compute
+                                                             and memory, right
+                                                             around the corner.
+
+                                                                                   If that’s the case, then future investors are going to have a
+                                                                                   hard time looking back on those multiples . . . between all
+                                                                                   the tears, that is.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                                         54
+
+
+--- [новая страница] ---
+
+    The Semi Supply Chain
+    Remains Backlogged
+    Whatever skepticism may preside, ~3 years into the
+    buildout, supply is still lagging demand.
+
+    Somehow the GPUs keep arriving on time, but every
+    other piece of the supply chain continues to have
+    unusually long lead-times.
+
+    And even if you can get your chips, it’s an open
+    question if you can power them up.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   55
+
+
+--- [новая страница] ---
+
+SaaSpocalypse?
+More Like Software’s Selective Selloﬀ,
+As SaaS Enters a ‘Prove-It’ Era
+
+
+--- [новая страница] ---
+
+    More Prove-It Than Pocalypse
+    The flipside of hardware’s outperformance, has been software’s
+    relative malaise. 2026 began with the SaaSpocalypse: a seemingly
+    undiﬀerentiated sell-oﬀ of formally high-flying public SaaScos, as
+    AI prepared to eat their collective lunch.
+
+    What’s transpired, however, is better described as “prove it,” than
+    -pocalypse.
+
+    SaaS has re-rated (gradually, and then suddenly) to reflect the
+    industry’s broader shift from growth to profitability. As the share of
+    high-growth, less-profitable companies has given way to
+    slower-growth, more-profitable companies, multiples have
+    compressed accordingly. At the same time, if you’re still a high-flyer,
+    your multiples are still pretty, pretty good.
+
+    Likewise, AI has certainly raised some doubts about defensibility and
+    terminal value, but not uniformly. Companies with perceived (and/or
+    demonstrated) defensibility and/or AI tailwinds, have outperformed.
+    Cyber and observability has been a standout category, and vertical
+    saas has experienced less compression than horizontal.
+
+    Regardless of market-pricing, and the disruption that AI may or may
+    not bring, it remains the case that the underlying fundamentals for
+    SaaS has been remarkably stable thus far. Both revenue growth and
+    operating leverage have showed little signs of deterioration (yet),
+    even if their not quite as impressive as before.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                    57
+
+
+--- [новая страница] ---
+
+    Software’s Selective Selloff:
+    Cyber > Vertical > Horizontal
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   58
+
+
+--- [новая страница] ---
+
+    Software Multiples Compress, But Not Uniformly
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   59
+
+
+--- [новая страница] ---
+
+    Growth And Operating Leverage Stable Or Improving (Mostly)
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.       60
+
+
+--- [новая страница] ---
+
+    In The Bigger Scheme Of Things, SaaS (And Software) Have
+    Traded Growth For Proﬁtability
+    The share of high-growth software companies is a fraction of what it once was, but profitability is now the norm.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                              61
+
+
+--- [новая страница] ---
+
+    Will Software Go the Way of Print Media?
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   62
+
+
+--- [новая страница] ---
+
+    . . . Or Is AI A Rising Tide of ROE to Lift All Boats?
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   63
+
+
+--- [новая страница] ---
+
+Take a Walk on the
+Private Side
+
+
+--- [новая страница] ---
+
+    An Historically Large IPO
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   65
+
+
+--- [новая страница] ---
+
+    The Most Valuable Private Cos Are Larger Than Ever
+    . . . And value creation is happening on the private side.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.       66
+
+
+--- [новая страница] ---
+
+    Private-For-Longer: Skip Small Cap, Go Straight to Mega
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.    67
+
+
+--- [новая страница] ---
+
+    Power Law Abides, But Even More So
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   68
+
+
+--- [новая страница] ---
+
+    Secondary
+    Markets Tell
+    The Same Story
+     Discounts are few and far
+     between, and the best companies
+     trade a premium
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   69
+
+
+--- [новая страница] ---
+
+    Power Law Applies To Managers, As Well
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   70
+
+
+--- [новая страница] ---
+
+    For VC Funds, The Difference Between Top Decile And The
+    Rest Has Never Been Wider
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.    71
+
+
+--- [новая страница] ---
+
+It’s A Brave New World
+For Startups, Too
+
+
+--- [новая страница] ---
+
+    Adjusting To Life
+    After ZIRP
+     Not unlike Public Cos, when ZIRP ended, startups
+     traded growth for profitability.
+
+     That said, raising fresh equity tends to require rapid
+     growth. The companies who have successfully raised
+     recently are still growing at a pace in-line (or faster)
+     with peak-ZIRP.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.      73
+
+
+--- [новая страница] ---
+
+    Everything Is
+    AI Computerse
+     This cycle is not like the previous ones
+
+     Concentration has been a theme of the new cycle. A
+     smaller number of funds are deploying at larger
+     sizes into fewer startups in, an increasing share of
+     which are located in Silicon Valley, and nearly all of
+     them are “AI-related.”
+
+     There is one sense, however, in which all that
+     concentration is a bit misleading. Beneath the
+     surface, there has been a mix-shift in the kinds of
+     companies that are being funded. Venture dollars
+     are flowing to enterprise software and consumer
+     apps, as they always have, but also traditionally
+     out-of-scope services (e.g. legal, accounting) and
+     formally less-popular capital-intensive verticals,
+     like semis, power, and defense.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.    74
+
+
+--- [новая страница] ---
+
+    A New Breed Of Unicorn
+    Bigger, faster, younger.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   75
+
+
+--- [новая страница] ---
+
+    The AI Generation Is Built Differently?
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   76
+
+
+--- [новая страница] ---
+
+Private Co Data Is
+Telling the Macro Story
+One under-considered recent phenomenon is the extent to which
+private techcos are increasingly generating the leading signal on
+the most important economic questions (and often telling their
+own stories in the process)
+
+
+--- [новая страница] ---
+
+                            Token Rails
+                Openrouter has become a
+                leading source of data to
+              observe the parabolic growth
+                    of token demand
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   78
+
+
+--- [новая страница] ---
+
+           AI Adoption Is Wide
+          and Shallow (For Now)
+                 OAI research and data have
+                 highlighted the not-normal
+                   distribution of AI usage
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   79
+
+
+--- [новая страница] ---
+
+              The Token E cient
+                   Frontier
+          Companies like Databricks have
+         published research demonstrating
+         model optimization strategies, as
+          cheaper intelligence brings more
+                use cases into scope
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   80
+
+
+--- [новая страница] ---
+
+              Pricing the Forward
+               Compute Curve?
+               The price of compute has
+             become on the most important
+              KPI behind the trillion dollar
+             buildout, and Kalshi has been
+                  making the market
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   81
+
+
+--- [новая страница] ---
+
+                          Inference &
+                          Insinuations
+          Outside of the leading clouds and
+           neoclouds, a new infrastructure
+            layer is emerging. Specialized
+             inference providers provide
+          visibility into the speed and scale
+              of the ecosystem’s growth.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   82
+
+
+--- [новая страница] ---
+
+           SaaS . . .acceleration?
+           Stripe has unmatched visibility
+            into payment flows, and their
+           data is even more counter to the
+          SaasPocalypse narrative: far from
+          dead, SaaS revenues accelerated
+                   into the new year.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   83
+
+
+--- [новая страница] ---
+
+                  AI is Saving Lives
+            That AI will revolutionize even
+          the most labor-intensive services
+          is our story, and we’re sticking to
+             it. It’s early, but Protege data
+           shows some early returns: AI is
+                    already saving lives
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   84
+
+
+--- [новая страница] ---
+
+            Making life easier for
+            renters and owners
+                  with AI
+         AI is diﬀusing into the broader
+           economy in disparate ways.
+           Sometimes the benefits are                         In late November 2025, EliseAI worked with Elevenlabs
+         substantial, but often they are                      and Cartesia . . . to collect a series of high level voices
+       incremental at the margins (which,                    with speci c regional accents curated from their robust
+      nonetheless, have a tendency to add                      voice library . . . The underlying hypothesis was that,
+      up to something quite substantial).                      given existing research showing consumers are more
+                                                             likely to transact with people who sound like them, that
+                                                               switching to localized voices would positively impact
+                                                                           lead-to-tour conversion rates.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.                                                                  85
+
+
+--- [новая страница] ---
+
+                      A New Defense
+                          Prime
+            Not only is defense spending
+              rising, but priorities have
+           changed. Munitions are smaller,
+             cheaper, and built for scale.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   86
+
+
+--- [новая страница] ---
+
+                 Stopping Crime Is
+                   Good Actually
+          Hardware innovation is making a
+             diﬀerence beyond chips and
+                defense. ALPRs are a
+           force-multiplier for chronically
+          understaﬀed police departments.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   87
+
+
+--- [новая страница] ---
+
+                     Collectibles Are
+                        Timeless
+        Amidst all the AI, there are other
+         changes afoot. Social media has
+             upended traditional retail
+           distribution, and creators are
+             building their own brands.
+       Combined with an increasing desire
+       for scarce things (like collectibles),
+          it’s led the birth of a new QVC.
+
+© 2026 Andreessen Horowitz. All rights reserved worldwide.   88
+
+
+--- [новая страница] ---
+
+                    Looking Ahead…
+            The Big Untapped Opportunities
+
+Heavy-use               Robotics            Autonomy             AI x Bio
+consumer
+
+             Personal         Diﬀusion into the       New era of
+              Health          Enterprise beyond   American Dynamism
+                                   Coding
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---

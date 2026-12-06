@@ -1,0 +1,614 @@
+# ChatGPT_25ImagePrompts_.pdf — сырой текст
+Источник: раздаточный материал курса. Структурированный конспект — в slides/ или docs/.
+
+## Текстовый слой PDF (точный текст)
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+
+
+--- [новая страница] ---
+
+## Распознанный текст слайдов (OCR, возможны ошибки распознавания)
+
+## Слайд 1
+Copy and paste these slash commands to unlock new visual styles fas
+
+ 
+
+20 МВАЕ
+
+ 
+
+@sifuyik
+
+ 
+
+р
+@ /exploded
+
+Break an object apart
+into separated floating
+pieces showing how it
+fits together.
+
+ 
+
+з
+@ /blueprint
+
+Turn any object into a
+clean architectural or
+engineering blueprint
+style drawing.
+
+ 
+
+2.
+© /isometric
+
+Convert a scene or
+object into a clean
+isometric 3D
+illustration.
+
+ 
+
+а
+© /lowpoly
+
+Recreate an image
+using simplified low
+poly geometric
+shapes.
+
+ 
+
+ 
+
+(о /sketch
+
+Turn a photo into a
+hand drawn pencil
+sketch with visible
+line work.
+
+ 
+
+ 
+
+ 
+
+@ /blueprint3d
+
+Show an object as a
+glowing 3D wireframe
+rotating in space.
+
+ 
+
+@ /packshot
+
+Turn a product into a
+clean studio packaging
+shot with soft
+shadows
+
+[
+VITAMIN
+зи
+
+тами
+
+М
+
+© /flatiay
+
+Arrange related
+objects into a neatly
+organized top down
+flat lay.
+
+  
+
+fig 11 @
+Bile,
+
+© /timelapse
+
+Show the same
+subject across
+multiple stages of
+change in one frame.
+
+ії
+
+© /вігесотраге
+Show two or more
+objects side by side
+to compare their
+rea| scale.
+
+ 
+
+ 
+
+ 
+
+@ /materialswap
+
+Recreate an object
+using a different
+material like glass,
+metal, or wood.
+
+ 
+
+® /popup
+
+Turn a flat image into
+a paper pop up book
+style illustration.
+
+® /claymodel
+
+Recreate a subject as
+a soft clay or
+plasticine sculpture.
+
+ 
+
+© /neonsign
+Turn text or an
+object into a glowing
+neon sign
+illustration.
+
+ 
+
+® /mapview
+Create a stylized
+map showing a
+location, route, or
+layout.
+
+ 
+
+ 
+
+ 
+
+ФО /toyversion
+Turn areal subject
+into a collectible toy
+or figurine version
+
+ 
+
+ 
+
+@ /crackedopen
+
+Show an object
+cracked open to
+reveal what is
+hidden inside.
+
+ 
+
+ 
+
+ 
+
+ 
+
+® /assemblyguide
+
+Turn an object into a
+step by step assembly
+instruction
+illustration,
+
+ 
+
+ 
+
+ 
+
+© /weatherchange
+
+Show the same scene
+under a different
+weather condition.
+
+ 
+
+ 
+
+ 
+
+@® /agingeffect
+
+Show how an abject
+or subject would look
+aged over time.
+
+ 
+
+ 
+
+ 
+
+ 
+
+SEARS
+
+  
+
+АВ | ЗАК
+
+## Слайд 2
+2/12
+
+& /exploded
+
+Break an object apart into separated
+floating pieces showing how it fits together.
+
+ 
+
+ge /blueprint
+
+Turn any object into a clean architectural
+or engineering blueprint style drawing.
+
+Oa
+Ро Nena}
+ec]
+
+ie
+
+ 
+
+А
+a aa
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ЛК
+iA
+
+ 
+
+Я ЗТОМЕ МЕКЕЕК
+
+б ПР СЗАО
+
+ 
+
+@sifuyik
+
+## Слайд 3
+3/12
+2 /isometric
+
+Convert a scene or object into a
+clean isometric 3D illustration.
+
+ 
+
+ 
+
+© /\owpoly
+
+Recreate an image using simplified
+low poly geometric shapes.
+
+ 
+
+ 
+
+@sifuyik
+
+## Слайд 4
+4/12
+З [sketch
+
+Turn a photo into a hand drawn
+pencil sketch with visible line work.
+
+© /blueprint3d
+
+Show an object as a glowing 3D
+wireframe rotating in space.
+
+ 
+
+@sifuyik
+
+## Слайд 5
+ae
+
+© /packshot
+
+Turn a product into a clean studio
+packaging shot with soft shadows.
+
+VITA RADIANCE
+VITAMIN C
+SERUM
+
+Anti-oxidant
+Brightening
+Even Skin Tone VITA RADIANCE
+
+VITAMIN C
+SERUM
+
+30mle 1 faz
+30 ml@ 1floz
+
+© /flatlay
+
+Arrange related objects into a neatly
+organized top down flat lay.
+
+ 
+
+ 
+
+ 
+
+@sifuyik
+
+## Слайд 6
+© /timelapse
+Show the same subject across
+
+multiple stages of change in one frame.
+
+ 
+
+ 
+
+о /sizecompare
+
+Show two or more objects side by side
+to compare their real scale.
+
+ 
+
+ 
+
+ 
+
+@sifuyik
+
+## Слайд 7
+7/12
+
+Є /materialswap
+
+Recreate an object using a different
+material like glass, metal, or wood.
+
+ 
+
+ 
+
+Turn a flat image into a paper pop up
+book style illustration.
+
+@sifuyik
+
+## Слайд 8
+(© /mapview
+Create a stylized map showing а
+location, route, or layout.
+
+RIVERSIDE
+PARK OLD TOWN
+
+DESTINATION
+
+WESTVIEW CENTRAL
+DISTRICT АИ
+
+у $ DOWNTOWN -
+
+?
+
+ 
+
+© /toyversion
+Turn a real subject into a collectible
+toy or figurine version.
+
+LIMITED EDITION
+001/500
+
+ 
+
+@sifuyik
+
+## Слайд 9
+10/12
+
+ 
+
+/сгаскедореп
+
+Show an object cracked open to reveal
+what is hidden inside.
+
+ 
+
+       
+
+ 
+
+/assemblyguide
+
+Turn an object into a step by step
+assembly instruction illustration.
+
+ 
+
+ 
+
+@sifuyik
+
+## Слайд 10
+11/12
+
+/weatherchange
+
+Show the same scene under a
+different weather condition.
+
+Є) /agingeffect
+
+Show how an object or subject would
+look aged over time.
+
+5 YEARS 15 YEARS 30 YEARS
+
+ 
+
+@sifuyik
+
+## Слайд 11
+11/15
+
+/testimonialAd
+
+Turn a product photo into a polished testimonial ad
+with a customer quote, rating, and clear CTA.
+
+Kk kkk
+
+MY NEW
+EVERYDAY
+LIP.
+
+Hydrating, glossy and
+never sticky. The tint lasts
+beautifully and makes my
+lips look instantly polished.
+
+— MAYA K. VERIFIED BUYER
+
+ 
+
+NEW CHATGPT IMAGE PROMPT
+
+## Слайд 12
+12/15
+
+/ugcProductPhoto
+
+Place a product into a natural handheld lifestyle
+scene that feels like authentic UGC.
+
+ 
+
+NEW CHATGPT IMAGE PROMPT
+
+## Слайд 13
+/productphotoshoot
+
+Transform a simple product reference into a
+premium studio product photoshoot.
+
+ 
+
+NEW CHATGPT IMAGE PROMPT
+
+## Слайд 14
+14/15
+
+/productpackaging
+Turn a loose product into polished, branded retail
+packaging ready for the shelf.
+
+МАКНАМА ©
+
+ROASTED FOX NUTS — №
+
++
+
+ 
+
+NEW CHATGPT IMAGE PROMPT
+
+## Слайд 15
+/billboardAd
+
+Create a dramatic outdoor billboard campaign with
+the product and a bold headline.
+
+ 
+
+NEW CHATGPT IMAGE PROMPT

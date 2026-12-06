@@ -14,6 +14,9 @@ KYIV = ZoneInfo(CFG.get('tz', 'Europe/Kyiv'))
 NOW = dt.datetime.now(dt.timezone.utc)
 LNOW = NOW.astimezone(KYIV)
 TODAY = LNOW.date()
+def refresh_time():
+    global NOW, LNOW, TODAY
+    NOW = dt.datetime.now(dt.timezone.utc); LNOW = NOW.astimezone(KYIV); TODAY = LNOW.date()
 TH = {'drain_ms': 150, 'drain_roi': -30, 'be_hi': 1.15, 'be_lo': 0.9, 'pois': 0.05,
       'scale_roi': 30, 'scale_ms': 300, 'scale_p': 5, 'nores_cpa': 3, 'stop_roi': 30, 'stop_ms': 200,
       'mass_ban': 3, 'stale_h': 3}
@@ -157,6 +160,30 @@ def get_state():
         log('state read error', e)
     return {}, mid
 
+def pinned_ptr():
+    """pinned MAS2 pointer in head chat: {"fid","doc","srv":{"fid","doc"}}"""
+    r = tg('getChat', chat_id=CFG['head_chat'])
+    pm = (r.get('result') or {}).get('pinned_message') or {}
+    t = pm.get('text') or ''
+    try: return (json.loads(t.split(TAG2, 1)[1]) if TAG2 in t else {}), pm.get('message_id')
+    except Exception: return {}, pm.get('message_id')
+
+def read_doc(fid):
+    fp = tg('getFile', file_id=fid)['result']['file_path']
+    return json.loads(http(f"https://api.telegram.org/file/bot{CFG['tg_token']}/{fp}", timeout=60))
+
+def srv_state():
+    """state of the always-on bot server (chats, questions log, heartbeat)"""
+    try:
+        p, _ = pinned_ptr()
+        return read_doc(p['srv']['fid']) if p.get('srv') else {}
+    except Exception as e:
+        log('srv state read error', e); return {}
+
+def srv_alive(st2):
+    try: return (NOW - dt.datetime.fromisoformat(st2['alive'])).total_seconds() < 1200
+    except Exception: return False
+
 def set_state(st, mid):
     import subprocess, tempfile, os
     old_doc = st.pop('_doc', None)
@@ -168,7 +195,10 @@ def set_state(st, mid):
                         '-F', 'disable_notification=true'], capture_output=True)
     d = json.loads(r.stdout or b'{}')
     if not d.get('ok'): log('STATE SAVE FAILED', r.stdout[:200]); return
-    ptr = json.dumps({'fid': d['result']['document']['file_id'], 'doc': d['result']['message_id']})
+    pd = {'fid': d['result']['document']['file_id'], 'doc': d['result']['message_id']}
+    cur, _m = pinned_ptr()
+    if cur.get('srv'): pd['srv'] = cur['srv']          # keep the bot server's pointer
+    ptr = json.dumps(pd)
     txt = HEAD + TAG2 + ptr
     ok = False
     if mid:
@@ -1610,49 +1640,59 @@ def flush_qa():
             time.sleep(0.4)
 
 # ---------------- main ----------------
-S, MID = get_state()
-first = not S.get('lr')
-try:
-    if not S.get('be') or S.get('be_d') != str(TODAY) or S.get('be_ver') != 3:
-        S['be'], S['beg'] = compute_be(); S['be_d'] = str(TODAY); S['be_ver'] = 3; log('be', S['be'], S['beg'])
-    ads = fbtable('Facebook\\Ads', str(TODAY), str(TODAY), 10, list(MET.values()))
-    log('ads today', len(ads))
-    accs = fbtable('Facebook\\AdAccounts', str(TODAY - dt.timedelta(days=1)), str(TODAY), 1, [])
-    log('accounts', len(accs)); learn_owners(ads); learn_owners(accs); UPD = fetch_updates(); discover_chats(UPD)
-    # bans in last 24h (for summary)
-    b24 = {}
-    for a in accs:
-        n = (a.get('owner') or {}).get('name'); t = kyiv(a.get('suspended_at') or '')
-        if n in BUY and t and (LNOW - t).total_seconds() < 86400: b24[n] = b24.get(n, 0) + 1
-    S['bans24'] = b24
-    if first:
-        send_head(f"🟢 <b>Алертинг AIO запущено</b>: баєри {', '.join(BUY)}, перевірка щогодини, зведення о 9:30.\nБани за останню добу: " + ', '.join(f"{k} — {v}" for k, v in b24.items()) + "\nАлерти по баєрах йдуть сюди, доки вони не натиснуть Start у боті.")
-    else:
-        hourly_bans(accs)
-    ads2 = fbtable('Facebook\\Ads', str(TODAY - dt.timedelta(days=1)), str(TODAY), 20, list(MET.values()), max_pages=7)
-    log('ads 2d', len(ads2))
-    for fn, args in [(hourly_packs, (ads,)), (hourly_drain_reminders, (ads,)), (hourly_stopped, (ads,)), (hourly_nospend, (ads,)), (stale_check, (ads,)),
-                     (hourly_click_novisit, (ads,)), (hourly_rejects, (ads,)), (hourly_launch_verdict, (ads2,)), (hourly_cpm_spike, (ads, ads2)),
-                     (hourly_balance, (accs,)), (hourly_offer_stopped, ()), (hourly_day_pace, ())]:
-        try: fn(*args)
+S = {}
+if __name__ == '__main__':
+    S, MID = get_state()
+    SRV = srv_state(); SERVER = srv_alive(SRV)
+    for _n, _ids in (SRV.get('chats') or {}).items():          # chats discovered by the bot server
+        _cur = S.setdefault('chats', {}).setdefault(_n, [])
+        if not isinstance(_cur, list): _cur = S['chats'][_n] = [_cur]
+        for _i in _ids:
+            if str(_i) not in {str(x) for x in _cur}: _cur.append(_i)
+    log('bot server alive' if SERVER else 'bot server not running')
+    first = not S.get('lr')
+    try:
+        if not S.get('be') or S.get('be_d') != str(TODAY) or S.get('be_ver') != 3:
+            S['be'], S['beg'] = compute_be(); S['be_d'] = str(TODAY); S['be_ver'] = 3; log('be', S['be'], S['beg'])
+        ads = fbtable('Facebook\\Ads', str(TODAY), str(TODAY), 10, list(MET.values()))
+        log('ads today', len(ads))
+        accs = fbtable('Facebook\\AdAccounts', str(TODAY - dt.timedelta(days=1)), str(TODAY), 1, [])
+        log('accounts', len(accs)); learn_owners(ads); learn_owners(accs); UPD = [] if SERVER else fetch_updates(); discover_chats(UPD)
+        # bans in last 24h (for summary)
+        b24 = {}
+        for a in accs:
+            n = (a.get('owner') or {}).get('name'); t = kyiv(a.get('suspended_at') or '')
+            if n in BUY and t and (LNOW - t).total_seconds() < 86400: b24[n] = b24.get(n, 0) + 1
+        S['bans24'] = b24
+        if first:
+            send_head(f"🟢 <b>Алертинг AIO запущено</b>: баєри {', '.join(BUY)}, перевірка щогодини, зведення о 9:30.\nБани за останню добу: " + ', '.join(f"{k} — {v}" for k, v in b24.items()) + "\nАлерти по баєрах йдуть сюди, доки вони не натиснуть Start у боті.")
+        else:
+            hourly_bans(accs)
+        ads2 = fbtable('Facebook\\Ads', str(TODAY - dt.timedelta(days=1)), str(TODAY), 20, list(MET.values()), max_pages=7)
+        log('ads 2d', len(ads2))
+        for fn, args in [(hourly_packs, (ads,)), (hourly_drain_reminders, (ads,)), (hourly_stopped, (ads,)), (hourly_nospend, (ads,)), (stale_check, (ads,)),
+                         (hourly_click_novisit, (ads,)), (hourly_rejects, (ads,)), (hourly_launch_verdict, (ads2,)), (hourly_cpm_spike, (ads, ads2)),
+                         (hourly_balance, (accs,)), (hourly_offer_stopped, ()), (hourly_day_pace, ())]:
+            try: fn(*args)
+            except Exception as e:
+                import traceback; traceback.print_exc(); log('ERR', fn.__name__, e)
+        try:
+            if not SERVER: answer_questions(UPD, ads, ads2, accs)
         except Exception as e:
-            import traceback; traceback.print_exc(); log('ERR', fn.__name__, e)
-    try: answer_questions(UPD, ads, ads2, accs)
+            import traceback; traceback.print_exc(); log('ERR qa', e)
+        if FORCE_DAILY or (S.get('dd') != str(TODAY) and ('--daily' in sys.argv or LNOW.hour >= CFG.get('report_hour', 10))):
+            daily(ads); S['dd'] = str(TODAY)
     except Exception as e:
-        import traceback; traceback.print_exc(); log('ERR qa', e)
-    if FORCE_DAILY or (S.get('dd') != str(TODAY) and ('--daily' in sys.argv or LNOW.hour >= CFG.get('report_hour', 10))):
-        daily(ads); S['dd'] = str(TODAY)
-except Exception as e:
-    import traceback; traceback.print_exc()
-    if once(f"err:{LNOW:%Y%m%d%H}"):
-        send_head(f"⚠️ Перевірка AIO впала: {esc(str(e))[:300]}")
-S['lr'] = NOW.isoformat(timespec='minutes')
-S['sent'] = {k: v for k, v in S.get('sent', {}).items() if v == str(TODAY)}
-if '--daily' in sys.argv and not DRY:
-    hh, mm = CFG.get('send_at', [9, 30])
-    wait = (dt.datetime.now(KYIV).replace(hour=hh, minute=mm, second=0) - dt.datetime.now(KYIV)).total_seconds()
-    if 0 < wait < 1200: time.sleep(wait)
-flush()
-flush_qa()
-set_state(S, MID)
-print(f"OK: повідомлень {len(OUT)}")
+        import traceback; traceback.print_exc()
+        if once(f"err:{LNOW:%Y%m%d%H}"):
+            send_head(f"⚠️ Перевірка AIO впала: {esc(str(e))[:300]}")
+    S['lr'] = NOW.isoformat(timespec='minutes')
+    S['sent'] = {k: v for k, v in S.get('sent', {}).items() if v == str(TODAY)}
+    if '--daily' in sys.argv and not DRY:
+        hh, mm = CFG.get('send_at', [9, 30])
+        wait = (dt.datetime.now(KYIV).replace(hour=hh, minute=mm, second=0) - dt.datetime.now(KYIV)).total_seconds()
+        if 0 < wait < 1200: time.sleep(wait)
+    flush()
+    flush_qa()
+    set_state(S, MID)
+    print(f"OK: повідомлень {len(OUT)}")

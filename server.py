@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""Always-on Telegram bot for the dating team.
+- menu buttons and commands: instant answers from AIO data (same logic as run.py v7);
+- free-text questions: Claude answers as Andrii (meta-expert-ask-andrew knowledge base in andrew/),
+  using the asker's own AIO data through tools. 25 free-text questions per buyer per day.
+Env: AIO_TOKEN, TG_TOKEN, ANTHROPIC_API_KEY. Optional: LLM_MODEL, LLM_WEB=0.
+The hourly alerts (run.py) keep running as scheduled tasks; while this server is alive (heartbeat in the
+pinned state), run.py does not read Telegram updates and takes buyer chats from this server's state."""
+import os, sys, json, time, re, threading, traceback, subprocess, html, datetime as dt
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+SEC = '/tmp/aio_secrets.json'
+with open(SEC, 'w') as f:
+    json.dump({'aio_token': os.environ['AIO_TOKEN'], 'tg_token': os.environ['TG_TOKEN']}, f)
+sys.argv = [os.path.join(BASE, 'run.py'), os.path.join(BASE, 'config_public.json'), SEC]
+sys.path.insert(0, BASE)
+import run as R          # noqa: E402  (main() of run.py is guarded by __name__)
+import anthropic         # noqa: E402
+
+MODEL = os.environ.get('LLM_MODEL') or R.CFG.get('llm_model', 'claude-sonnet-5-5')
+WEB = os.environ.get('LLM_WEB', '1') != '0'
+LIMIT_BUYER = int(R.CFG.get('llm_daily_limit', 25))
+LIMIT_HEAD = int(R.CFG.get('llm_daily_limit_head', 100))
+TTL = 20 * 60                       # AIO data cache, seconds
+HEADC = str(R.CFG['head_chat'])
+client = anthropic.Anthropic()
+
+def log(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+# ---------------- server state (chats, counters, questions log) ----------------
+SS = {}; SS_LOCK = threading.Lock(); DIRTY = [False]
+def load_srv():
+    st = R.srv_state() or {}
+    st.setdefault('chats', {}); st.setdefault('unmatched', {}); st.setdefault('cnt', {}); st.setdefault('qlog', []); st.setdefault('docs', [])
+    return st
+
+def save_srv():
+    with SS_LOCK:
+        SS['alive'] = dt.datetime.now(dt.timezone.utc).isoformat(timespec='minutes')
+        cut = str(R.TODAY - dt.timedelta(days=14))
+        SS['qlog'] = [x for x in SS['qlog'] if x.get('d', '') >= cut][-3000:]
+        SS['cnt'] = {d: v for d, v in SS['cnt'].items() if d >= str(R.TODAY - dt.timedelta(days=2))}
+        data = json.dumps(SS, ensure_ascii=False, separators=(',', ':'))
+    fn = '/tmp/aio_srv_state.json'
+    open(fn, 'w').write(data)
+    r = subprocess.run(['curl', '-sS', '-m', '60', f"https://api.telegram.org/bot{R.CFG['tg_token']}/sendDocument", '-F', f'chat_id={HEADC}',
+                        '-F', f'document=@{fn};filename=aio_bot_state.json', '--form-string', 'caption=🤖 службовий файл бота (оновлюється сам)',
+                        '-F', 'disable_notification=true'], capture_output=True)
+    try: d = json.loads(r.stdout or b'{}')
+    except Exception: d = {}
+    if not d.get('ok'): log('srv save failed', r.stdout[:200]); return
+    new = {'fid': d['result']['document']['file_id'], 'doc': d['result']['message_id']}
+    cur, pmid = R.pinned_ptr()
+    if not pmid or 'fid' not in cur:
+        log('no pinned state yet'); R.tg('deleteMessage', chat_id=HEADC, message_id=new['doc']); return
+    cur['srv'] = new
+    R.tg('editMessageText', chat_id=HEADC, message_id=pmid, text=R.HEAD + R.TAG2 + json.dumps(cur))
+    with SS_LOCK:
+        SS['docs'].append(new['doc'])
+        while len(SS['docs']) > 3:                     # keep 3 generations (the hourly run may race on the pointer)
+            R.tg('deleteMessage', chat_id=HEADC, message_id=SS['docs'].pop(0))
+        DIRTY[0] = False
+
+# ---------------- AIO data cache ----------------
+class Cache:
+    def __init__(s): s.qd = None; s.t = 0; s.lock = threading.Lock(); s.busy = False
+    def refresh(s):
+        R.refresh_time()
+        st, _ = R.get_state()
+        st.pop('_doc', None)
+        for n, ids in SS.get('chats', {}).items():
+            cur = st.setdefault('chats', {}).setdefault(n, [])
+            if not isinstance(cur, list): cur = st['chats'][n] = [cur]
+            for i in ids:
+                if str(i) not in {str(x) for x in cur}: cur.append(i)
+        R.S.clear(); R.S.update(st)
+        ads = R.fbtable('Facebook\\Ads', str(R.TODAY), str(R.TODAY), 10, list(R.MET.values()))
+        accs = R.fbtable('Facebook\\AdAccounts', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 1, [])
+        R.learn_owners(ads); R.learn_owners(accs)
+        ads2 = R.fbtable('Facebook\\Ads', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 20, list(R.MET.values()), max_pages=7)
+        qd = R.QD(ads, ads2, accs)
+        qd.cohort(); qd.event(); qd.be10()
+        qd.at = R.LNOW
+        s.qd, s.t = qd, time.time()
+        log('cache refreshed', len(ads), len(ads2), len(accs))
+        R.LOG.clear()
+    def get(s):
+        if s.qd is None:
+            with s.lock:
+                if s.qd is None: s.refresh()
+        elif time.time() - s.t > TTL and not s.busy:
+            s.busy = True
+            def bg():
+                try:
+                    with s.lock: s.refresh()
+                except Exception: traceback.print_exc()
+                finally: s.busy = False
+            threading.Thread(target=bg, daemon=True).start()
+        return s.qd
+CACHE = Cache()
+
+# ---------------- Telegram helpers ----------------
+def send(chat, text, kb=None):
+    parts, cur = [], ''
+    for line in text.split('\n'):
+        if len(cur) + len(line) > 3900: parts.append(cur); cur = ''
+        cur += ('\n' if cur else '') + line
+    parts.append(cur)
+    for i, p in enumerate(parts):
+        mk = kb if i == len(parts) - 1 else None
+        r = R.tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
+        if not r.get('ok'):
+            R.tg('sendMessage', chat_id=chat, text=html.unescape(re.sub(r'<[^>]+>', '', p)), disable_web_page_preview='true', reply_markup=mk)
+
+class Typing:
+    def __init__(s, chat): s.chat = chat; s.on = True
+    def __enter__(s):
+        def loop():
+            while s.on:
+                R.tg('sendChatAction', chat_id=s.chat, action='typing'); time.sleep(4)
+        threading.Thread(target=loop, daemon=True).start(); return s
+    def __exit__(s, *a): s.on = False
+
+def who_map():
+    m = {}
+    for src in (R.S.get('chats') or {}, SS.get('chats') or {}):
+        for b, cs in src.items():
+            for c in (cs if isinstance(cs, list) else [cs]): m[str(c)] = b
+    return m
+
+MENU_SRV = R.MENU_TXT.replace("⏱ Відповідь приходить з найближчою щогодинною перевіркою — до години.",
+                              "⚡ Відповідаю одразу. Можна питати й своїми словами — відповідає AI-Андрій на твоїх цифрах (до 25 питань на день).")
+def stamp(qd): return f"\n\n<i>дані станом на {qd.at:%H:%M}</i>"
+
+# ---------------- direct answers (buttons / commands) ----------------
+DIRECT_PREFIX = ('/', '⚖️ ', '❓ ')
+def is_direct(text):
+    t = (text or '').strip()
+    return t in R.QBTN or t.startswith(DIRECT_PREFIX) or bool(re.match(r'^(пачка|пачку|пачки)\s+\S', t, re.I))
+
+def direct(chat, n, head, text):
+    key, arg = R.parse_q(text, head)
+    if key == 'pack' and not arg: key = 'packhelp'
+    if head and arg and key not in ('pack', 'be'):
+        b = next((x for x in R.BUY if x.lower() == arg.lower().lstrip('@')), None)
+        if not b: return send(chat, f"Не знайшов баєра «{R.esc(arg)}».", R.KB)
+        n = b
+    if key == 'rank' and not head: key = 'menu'
+    if key in ('menu', 'unknown', 'start', None): return send(chat, MENU_SRV, R.KB)
+    if key == 'packhelp':
+        return send(chat, "🔎 Напиши назву пачки (або її частину) після слова «пачка», напр.: <b>пачка EN 51</b>", R.KB)
+    with Typing(chat):
+        qd = CACHE.get()
+        try:
+            body = R.q_pack(qd, n, arg) if key == 'pack' else R.q_be(qd, n, arg, head) if key == 'be' else R.QFN[key](qd, n)
+        except Exception:
+            traceback.print_exc(); body = ["⚠️ Не вдалося зібрати відповідь, спробуй ще раз за хвилину."]
+    kb = R.KB
+    if isinstance(body, tuple): _, kb, body = body
+    send(chat, '\n'.join(body) + stamp(qd), kb)
+
+# ---------------- knowledge base (Andrii) ----------------
+KB_DIR = os.path.join(BASE, 'andrew', 'references')
+KBF = {}
+for root, _, files in os.walk(KB_DIR):
+    for fn in files:
+        if fn.endswith(('.md', '.txt')):
+            p = os.path.relpath(os.path.join(root, fn), KB_DIR)
+            KBF[p] = open(os.path.join(root, fn), encoding='utf-8', errors='ignore').read().split('\n')
+PRIO = ['principles.md', 'team/', 'faq/', 'lessons/', 'tools/', 'docs/', 'links/', 'api/', 'slides/', 'student-pain-points.md', 'glossary.md', 'index.md', 'raw/']
+def prio(p): return next((i for i, x in enumerate(PRIO) if p.startswith(x)), 99)
+
+def kb_search(query, folder=None, limit=14):
+    terms = [t.strip().lower() for t in re.split(r'\|', query or '') if t.strip()]
+    if not terms: return "Порожній запит."
+    hits = []
+    for p in sorted(KBF, key=prio):
+        if folder and not p.startswith(folder): continue
+        if p.startswith('raw/') and not folder: continue
+        lines = KBF[p]
+        for i, l in enumerate(lines):
+            ll = l.lower()
+            sc = sum(1 for t in terms if t in ll)
+            if sc: hits.append((-sc, prio(p), p, i))
+    if len(hits) < 4 and not folder:
+        for p in [x for x in KBF if x.startswith('raw/')]:
+            for i, l in enumerate(KBF[p]):
+                sc = sum(1 for t in terms if t in l.lower())
+                if sc: hits.append((-sc, 98, p, i))
+    hits.sort()
+    out, seen = [], set()
+    for sc, _, p, i in hits:
+        if (p, i // 4) in seen: continue
+        seen.add((p, i // 4))
+        ctx = ' ⏎ '.join(x.strip() for x in KBF[p][max(0, i - 1): i + 3] if x.strip())
+        out.append(f"[{p}:{i + 1}] {ctx[:450]}")
+        if len(out) >= limit: break
+    return '\n'.join(out) if out else "Нічого не знайдено — спробуй інші слова (рус/укр/англ варіанти, через |)."
+
+def kb_read(path, start=1, lines=150):
+    p = (path or '').lstrip('/').replace('references/', '')
+    if p not in KBF: return f"Файл не знайдено: {p}. Доступні теки: " + ', '.join(sorted({x.split('/')[0] for x in KBF}))
+    L = KBF[p]; s = max(1, int(start or 1)); e = min(len(L), s - 1 + min(int(lines or 150), 220))
+    return f"{p} рядки {s}–{e} з {len(L)}\n" + '\n'.join(L[s - 1:e])
+
+def rd(p): return open(os.path.join(BASE, 'andrew', p), encoding='utf-8').read()
+SYSTEM = f"""Ти — AI-копія Андрія (Andrii Shushkovskyi), Head of Marketing, практик Meta Ads із великими бюджетами, і водночас помічник dating-команди медіабаєрів у Telegram-боті.
+Нижче — повна інструкція скіла «Ask Andrew» і його база. Дотримуйся її, з такими поправками для бота:
+
+## Як працювати в боті
+- Замість Read/Grep/Glob у тебе інструменти kb_search (пошук по базі Андрія, кілька варіантів слів через |) і kb_read (читання файлу за шляхом відносно references/, напр. 'principles.md', 'team/team-media-buying-standards.md', 'raw/m4-2-qa.txt'). Не відповідай про Meta Ads по памʼяті: спершу 1–3 пошуки/читання.
+- Notion у боті недоступний. Веб-пошук (web_search), якщо доступний, — для свіжих правил Meta і законів, як описано в скілі.
+- Співрозмовник — баєр нашої dating-команди (або хед/СЕО). Його цифри з трекера AIO — через інструменти даних (my_stats, why_minus, breakeven_cpl тощо). Якщо питання про його кампанії, гео, офери, креативи, бюджети — СПЕРШУ виклич потрібний інструмент даних і спирайся на реальні цифри; ніколи не вигадуй цифри. Поєднуй цифри з порадою Андрія.
+- Терміни команди: «факт» — дохід лише з кліків періоду; «з дольотами» — за часом події, як в AIO; «прогноз» — факт + очікувані доліти до 30 днів. Беззбиткова CPL — окрема для кожного офера × гео; якщо баєр питає беззбиткову без гео/напрямку і в нього кілька звʼязок — уточни або покажи основні.
+- Баєр бачить тільки свої дані. Хед і СЕО бачать усю команду (у інструментів є параметр buyer). Не розкривай баєру імена й цифри інших баєрів.
+- Payout/ставки показувати можна.
+- Формат відповіді — Telegram HTML: лише теги <b>, <i>, <u>, <code>; без Markdown (**, ##), без таблиць і заголовків. Символи < > & у тексті пиши як &lt; &gt; &amp;. Довжина — як у скілі (чат, коротко; до ~1500 символів, технічне — до ~2500).
+- Мова відповіді — мова питання (українська/російська/англійська).
+- Не згадуй курс, модулі, уроки, файли бази, інструменти чи «дані з AIO-API» — говори як Андрій у переписці («по твоїх цифрах за 7 днів…»).
+- Якщо питання не про рекламу/команду — ввічливо скажи, що ти тут для питань про рекламу в Meta і цифри команди; для кнопок є меню.
+
+# Інструкція скіла «Ask Andrew» (SKILL.md)
+{rd('SKILL.md')}
+
+# references/style.md
+{rd('references/style.md')}
+
+# references/team/team-media-buying-standards.md
+{rd('references/team/team-media-buying-standards.md')}
+"""
+log('system prompt chars', len(SYSTEM), 'kb files', len(KBF))
+
+B = {'type': 'object', 'properties': {'buyer': {'type': 'string', 'description': 'Лише для хеда/СЕО: імʼя баєра як в AIO. Без нього — вся команда.'}}}
+def T(name, desc, props=None, req=None):
+    p = {'type': 'object', 'properties': dict(B['properties'], **(props or {}))}
+    if req: p['required'] = req
+    return {'name': name, 'description': desc, 'input_schema': p}
+TOOLS = [
+    T('my_stats', 'Статистика баєра: сьогодні, учора, 7 днів — спенд, ROI факт / з дольотами / прогноз, CPL, approve, профіт; розбивка по напрямках.'),
+    T('why_minus', 'Чому баєр у мінусі за 7 днів: втрати по гео × офер з причиною (дорога рега / низький approve / слабка звʼязка в усієї команди), мінусові кампанії.'),
+    T('top_offers', 'Топ офери баєра і команди за 7 днів (окремо по напрямках: AI-дейтинг, класика, вебкам).'),
+    T('top_geo', 'Топ гео баєра і команди за 7 днів + найкращі звʼязки гео × офер, по напрямках.'),
+    T('breakeven_cpl', 'Беззбиткова ціна реєстрації по кожному оферу (кліки D-10…D-4, з дольотами) + сьогоднішня CPL. filter: гео і/або напрямок і/або частина назви офера, напр. "DE AI", "US класика", "candy", "усі".',
+      {'filter': {'type': 'string'}}, ['filter']),
+    T('creatives', 'Креативи баєра за учора й сьогодні: що тягне, що зливає (факт).'),
+    T('packs_today', 'Пачки (ad sets) баєра сьогодні: спенд, реги, CPL проти беззбиткової, покупки, ROI факт.'),
+    T('what_to_launch', 'Що запустити / вимкнути: гео × офер масштабувати, вимкнути, спробувати (добре йде в команди).'),
+    T('compare_with_best', 'Порівняння баєра з кращим баєром команди на тих самих звʼязках: CPL, approve, ROI, частка відео.'),
+    T('how_much_to_scale', 'Скільки ще влити: по звʼязках динаміка бюджету й ROI за 7 днів і рекомендація (+30% / +15–20% / тримай / зменшуй).'),
+    T('placements', 'Плейсменти (Reels, Stories, Feed, Marketplace, Audience Network…) баєра за 7 днів проти команди.'),
+    T('find_pack', 'Знайти пачку за частиною назви: сьогодні, учора, беззбиткова, розбивка по креативах.', {'name': {'type': 'string'}}, ['name']),
+    T('ad_accounts', 'Рекламні кабінети: бани за добу, Unsettled (оплата), закінчується баланс.'),
+    T('team_ranking', 'Лише для хеда/СЕО: рейтинг баєрів за профітом за 7 днів.'),
+    {'name': 'kb_search', 'description': 'Пошук по базі знань Андрія (принципи, стандарти команди, FAQ, конспекти, інструменти, транскрибації). Кілька варіантів слова через |, напр. "лукалайк|lookalike|LAL". folder — опційно: principles.md, team/, faq/, lessons/, tools/, docs/, links/, api/, raw/.',
+     'input_schema': {'type': 'object', 'properties': {'query': {'type': 'string'}, 'folder': {'type': 'string'}}, 'required': ['query']}},
+    {'name': 'kb_read', 'description': 'Прочитати файл бази Андрія (шлях відносно references/) з рядка start, до 220 рядків.',
+     'input_schema': {'type': 'object', 'properties': {'path': {'type': 'string'}, 'start': {'type': 'integer'}, 'lines': {'type': 'integer'}}, 'required': ['path']}},
+]
+if WEB: TOOLS.append({'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': 3})
+
+def plain(lines):
+    if isinstance(lines, tuple): lines = lines[2]
+    return html.unescape(re.sub(r'<[^>]+>', '', '\n'.join(lines)))
+
+def run_tool(name, inp, n, head):
+    if name == 'kb_search': return kb_search(inp.get('query'), inp.get('folder'))
+    if name == 'kb_read': return kb_read(inp.get('path'), inp.get('start', 1), inp.get('lines', 150))
+    if head and inp.get('buyer'):
+        b = next((x for x in R.BUY if x.lower() == str(inp['buyer']).lower().lstrip('@')), None)
+        if not b: return f"Баєра «{inp['buyer']}» не знайдено. Є: {', '.join(sorted(R.BUY))}"
+        n = b
+    if name == 'team_ranking' and not head: return "Недоступно."
+    qd = CACHE.get()
+    f = {'my_stats': lambda: R.q_stat(qd, n), 'why_minus': lambda: R.q_minus(qd, n),
+         'top_offers': lambda: R._top(qd, n, 'offer', 'Топ офери'), 'top_geo': lambda: R._top(qd, n, 'geo', 'Топ гео'),
+         'breakeven_cpl': lambda: R.q_be(qd, n, inp.get('filter') or 'усі', head),
+         'creatives': lambda: R.q_creos(qd, n), 'packs_today': lambda: R.q_now(qd, n), 'what_to_launch': lambda: R.q_launch(qd, n),
+         'compare_with_best': lambda: R.q_vs(qd, n) if n else ["Вкажи buyer."], 'how_much_to_scale': lambda: R.q_scale(qd, n),
+         'placements': lambda: R.q_place(qd, n), 'find_pack': lambda: R.q_pack(qd, n, inp.get('name') or ''),
+         'ad_accounts': lambda: R.q_accs(qd, n), 'team_ranking': lambda: R.q_rank(qd, None)}.get(name)
+    if not f: return "Невідомий інструмент."
+    try: return plain(f()) + f"\n(дані станом на {qd.at:%H:%M})"
+    except Exception as e:
+        traceback.print_exc(); return f"Помилка даних: {e}"
+
+HIST = {}
+def to_html(t):
+    t = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', t)
+    t = re.sub(r'(?m)^#{1,6}\s*(.+)$', r'<b>\1</b>', t)
+    t = re.sub(r'&(?!(amp|lt|gt|quot|#\d+);)', '&amp;', t)
+    return t
+
+def ask_llm(chat, n, head, text):
+    global WEB
+    who = 'хед команди' if chat == HEADC else ('СЕО' if head else f'баєр {n}')
+    ctx = (f"Співрозмовник: {who}" + (" — бачить усю команду; щоб подивитись конкретного баєра, передавай buyer у інструменти даних." if head else f" (імʼя в AIO: {n}; інструменти даних повертають тільки його цифри).")
+           + f" Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом." + (" Баєр — новачок у команді, пояснюй простіше." if (n or '').lower() in R.NEWB else ''))
+    msgs = [*HIST.get(chat, []), {'role': 'user', 'content': text}]
+    tools = TOOLS if WEB else [t for t in TOOLS if t.get('name') != 'web_search']
+    resp = None
+    for step in range(10):
+        try:
+            resp = client.messages.create(model=MODEL, max_tokens=1800, tools=tools, messages=msgs,
+                                          system=[{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral'}}, {'type': 'text', 'text': ctx}])
+        except anthropic.BadRequestError as e:
+            if 'web_search' in str(e) and WEB:
+                WEB = False; tools = [t for t in TOOLS if t.get('name') != 'web_search']; continue
+            raise
+        msgs.append({'role': 'assistant', 'content': [b.model_dump(exclude_none=True) for b in resp.content]})
+        if resp.stop_reason == 'tool_use':
+            res = []
+            for b in resp.content:
+                if b.type == 'tool_use':
+                    out = run_tool(b.name, b.input or {}, n, head)
+                    log('tool', b.name, json.dumps(b.input, ensure_ascii=False)[:120], len(out))
+                    res.append({'type': 'tool_result', 'tool_use_id': b.id, 'content': out[:14000]})
+            msgs.append({'role': 'user', 'content': res}); continue
+        if resp.stop_reason == 'pause_turn': continue
+        break
+    ans = '\n'.join(b.text for b in resp.content if b.type == 'text').strip() if resp else ''
+    u = getattr(resp, 'usage', None)
+    if u: log('usage', u.input_tokens, getattr(u, 'cache_read_input_tokens', 0), getattr(u, 'cache_creation_input_tokens', 0), u.output_tokens)
+    HIST[chat] = [*HIST.get(chat, []), {'role': 'user', 'content': text}, {'role': 'assistant', 'content': ans or '…'}][-6:]
+    return ans or "Не вдалося сформувати відповідь — спробуй переформулювати."
+
+# ---------------- message handling ----------------
+def on_start(chat, fr, n):
+    full = ' '.join(x for x in [fr.get('first_name'), fr.get('last_name')] if x)
+    if n:
+        return send(chat, f"✅ Привіт, {R.esc(n)}! Сюди приходять алерти по твоїх кампаніях в AIO.\n\n" + MENU_SRV, R.KB)
+    m = R.match_buyer(fr.get('username'), full)
+    if m:
+        with SS_LOCK:
+            SS['chats'].setdefault(m, []).append(int(chat)); SS['unmatched'].pop(chat, None); DIRTY[0] = True
+        for h in R.HEADS: send(h, f"✅ <b>{R.esc(m)}</b> підключився до бота (@{R.esc(fr.get('username') or '—')}, «{R.esc(full)}»)")
+        return on_start(chat, fr, m)
+    if chat not in SS['unmatched']:
+        with SS_LOCK: SS['unmatched'][chat] = f"@{fr.get('username') or '—'} «{full}»"; DIRTY[0] = True
+        for h in R.HEADS: send(h, f"❓ Боту написав <b>{R.esc(full)}</b> (@{R.esc(fr.get('username') or '—')}), але я не можу зіставити його з баєром в AIO. Напиши мені в Claude, хто це.")
+    send(chat, "👋 Привіт! Я ще не знайшов тебе серед баєрів в AIO. Хед підключить тебе найближчим часом.")
+
+def handle(m):
+    ch = m.get('chat') or {}; fr = m.get('from') or {}
+    if ch.get('type') != 'private' or fr.get('is_bot'): return
+    chat = str(ch['id']); head = chat in R.HEADS
+    text = (m.get('text') or '').strip()
+    if not text: return
+    if time.time() - m.get('date', 0) > 3 * 3600: return          # stale backlog
+    n = None if head else who_map().get(chat)
+    if not head and (n is None or n not in R.BUY):
+        if n is None: return on_start(chat, fr, None)
+        return send(chat, "Твій акаунт зараз не відстежується. Звернись до хеда.")
+    if text.split('@')[0] == '/start': return on_start(chat, fr, n) if not head else send(chat, MENU_SRV, R.KB)
+    key = 'llm' if not is_direct(text) else (R.parse_q(text, head)[0] or 'menu')
+    with SS_LOCK:
+        SS['qlog'].append({'d': str(R.TODAY), 'h': R.LNOW.hour, 'n': n or ('HEAD' if chat == HEADC else 'CEO'), 'q': key, **({'t': text[:200]} if key in ('llm', 'unknown') else {})})
+        DIRTY[0] = True
+    if key != 'llm': return direct(chat, n, head, text)
+    day = SS['cnt'].setdefault(str(R.TODAY), {})
+    lim = LIMIT_HEAD if head else LIMIT_BUYER
+    if day.get(chat, 0) >= lim:
+        send(chat, f"На сьогодні ліміт {lim} питань своїми словами вичерпано 🙏 Кнопки меню працюють без обмежень, а завтра ліміт оновиться.", R.KB)
+        return
+    with SS_LOCK: day[chat] = day.get(chat, 0) + 1
+    with Typing(chat):
+        try:
+            CACHE.get()
+            ans = ask_llm(chat, n, head, text)
+        except Exception as e:
+            traceback.print_exc()
+            with SS_LOCK: day[chat] -= 1
+            return send(chat, "⚠️ Зараз не вийшло відповісти (сервіс AI недоступний). Спробуй за кілька хвилин або скористайся кнопками.", R.KB)
+    left = lim - day[chat]
+    send(chat, to_html(ans) + (f"\n\n<i>залишилось питань на сьогодні: {left}</i>" if left <= 5 else ''), R.KB)
+
+def worker(m):
+    try: handle(m)
+    except Exception: traceback.print_exc()
+
+def saver():
+    last = 0
+    while True:
+        time.sleep(30)
+        if DIRTY[0] or time.time() - last > 600:
+            try: save_srv(); last = time.time()
+            except Exception: traceback.print_exc()
+
+def main():
+    global SS
+    R.refresh_time()
+    SS.update(load_srv())
+    log('srv state', {k: (len(v) if isinstance(v, (list, dict)) else v) for k, v in SS.items()})
+    R.tg('deleteWebhook')
+    R.tg('setMyCommands', commands=json.dumps([{'command': c, 'description': d} for c, d in R.QCMDS], ensure_ascii=False))
+    save_srv()                                              # heartbeat: the hourly run stops reading updates
+    threading.Thread(target=saver, daemon=True).start()
+    try: CACHE.get()
+    except Exception: traceback.print_exc()
+    off = None
+    log('polling, model', MODEL, 'web', WEB)
+    while True:
+        try:
+            R.refresh_time()
+            r = R.tg('getUpdates', offset=off, timeout=25, allowed_updates=json.dumps(['message']))
+            for u in r.get('result') or []:
+                off = u['update_id'] + 1
+                if u.get('message'): threading.Thread(target=worker, args=(u['message'],), daemon=True).start()
+            if not r.get('ok'): time.sleep(5)
+        except Exception:
+            traceback.print_exc(); time.sleep(5)
+
+if __name__ == '__main__':
+    main()

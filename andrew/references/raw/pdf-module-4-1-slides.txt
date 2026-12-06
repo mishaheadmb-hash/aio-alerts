@@ -1,0 +1,1016 @@
+# Презентация к модулю 4-1.pdf — сырой текст
+Источник: раздаточный материал курса. Структурированный конспект — в slides/ или docs/.
+
+## Текстовый слой PDF (точный текст)
+
+Meta Performance Pro AI
+
+                Модуль 4.
+ Разбираем "черный ящик" Meta
+как направить алгоритм в нужную аудиторию
+
+
+--- [новая страница] ---
+
+    3 инструмента для попадания в ЦА
+
+Обучение пикселя
+                               🖼️
+                           Креативы
+                                               🎯
+                                             Таргетинг
+происходит без участия   косвенное влияние   в ваших руках
+     таргетолога            таргетолога
+
+
+--- [новая страница] ---
+
+Самая важная настройка
+
+рекламной кампании
+Что попросишь у Meta - только то и
+получишь в результате.
+
+1) Awareness - показы есть, кликов нет
+
+2) Traffic - клики есть, продаж нет
+
+3) Engagement - лайки и комменты
+есть, продаж нет
+
+4) Leads, App promotion - лиды и
+инсталлы есть, продаж нет
+
+5) Sales - самый дорогой трафик,
+самая низкая стоимость за продажу
+
+
+--- [новая страница] ---
+
+Meta всегда балансирует между интересами
+
+рекламодателя и собственным заработком
+
+                              Цель “Sales”
+
+                              Цели “Leads”, “App promotion”,
+
+                              “Engagement”
+
+                              Цели “Traffic” и “Awareness”
+
+    Пирамида покупательской
+         способности
+
+
+--- [новая страница] ---
+
+Качество аудитории падает со временем,
+
+  если долго не делать новых запусков
+
+                             Цель “Sales”, новая кампания
+                             Цель “Sales”, старая кампания
+
+                             Цели “Leads”, “App promotion”,
+
+                             “Engagement”
+
+                             Цели “Traffic” и “Awareness”
+
+   Пирамида покупательской
+        способности
+
+
+--- [новая страница] ---
+
+Обучение - это приоритизация показа
+рекламы тем юзерам, которые наиболее
+вероятно совершат у вас покупку.
+
+Оно происходит в 3 этапа: 
+1) Настройка передачи конверсий
+
+2) Сбор статистики
+
+3) Определение “портрета” вашей ЦА и
+приоритизация показов рекламы
+
+
+
+--- [новая страница] ---
+
+                Разбираем Факты и Мифы
+    Обучение происходит в первую очередь на уровне Meta Pixel ❗
+1   Обучение на уровне аккаунта / кампаний / групп объявлений / креативов также
+
+    есть, но его влияние сильно ниже.
+
+    Meta учится на всех получаемых событиях
+2 Но для каждой отдельно взятой кампании важно только одно событие - которое
+
+    выбрано как оптимизационный ивент
+
+    События за пределами 7-дневного окна не участвуют в обучении
+3 Если лаг между кликом и конверсией больше 7 дней - стоит выбрать для оптимизации
+
+    другое событие, либо научиться прогнозировать LTV юзеров.
+
+    Пиксель учится на реальных пользователях, не на ивентах
+4 Если при отправке ивента не будет одного идентификатора юзера (FBCLID, GAID, email,
+
+    phone number) - на таких ивентах пиксель не будет учиться
+
+
+--- [новая страница] ---
+
+Вся информация о пользователе и источнике
+
+ клика “зашита” в Facebook Click ID (FBCLID)
+
+     https://website.com/?fbclid=IwAR3……wcB
+                                           60-70 символов
+
+   Этот идентификатор автоматически   добавляется в конце URL
+
+        при переходе юзера с Meta рекламы на ваш продукт
+
+
+--- [новая страница] ---
+
+Какие этапы воронки стоит передавать в Meta              ❗
+  ❗PageView - просмотр каждой страницы сайта
+
+   ViewContent - просмотр карточки товара
+
+   AddToCart - добавление товара в корзину
+
+   InitiateCheckout - старт заполнения формы заказы
+   или лид-формы
+
+   Lead - отправка лид-формы
+
+   CompleteRegistration - регистрация на продукте
+
+   StartTrial - активация бесплатного trial-периода
+
+   ❗Purchase - успешно оформленный заказ
+
+Документация по стандартным неймингам ивентов:
+
+https://www.facebook.com/business/help/402791146561655
+                                                         ❗
+
+
+--- [новая страница] ---
+
+Как конверсии попадают в пиксель
+
+
+--- [новая страница] ---
+
+Способ 1.   Браузер —> Meta Pixel
+
+            Your Website                                 Meta Pixel
+
+                                  Conversion
+
+                           Настраивается маркетологом
+
+                            через Google Tag Manager
+
+
+--- [новая страница] ---
+
+Стандартный
+
+тег конверсии
+
+                  ID пикселя
+            Название ивента
+
+
+--- [новая страница] ---
+
+Тег события
+
+ “Purchase”
+
+       Добавляются новые параметры:
+         сумма и валюта транзакции
+
+
+--- [новая страница] ---
+
+Способ 2.   CRM —> Meta Pixel
+       Your Website                                Meta Pixel
+
+             CRM
+                               Conversion API*
+                                   Настраивается
+                                   разработчиком
+
+       >> CAPI implementation detailed guide <<
+
+
+--- [новая страница] ---
+
+          Обогащение данных - передача
+
+                доп. параметров
+Параметры пользователя                                   Параметры конверсии
+client_ip_address: "123.123.123.123"
+                    currency: "USD"
+
+client_user_agent: Mozilla/5.0 (Linux; Android 10; K)
+   value: 67.0
+
+em: "test@gmail.com"
+                                    id: "123456"
+
+ph: "0661111111"
+                                        quantity: 2
+ct: "Kyiv"
+
+external_id: "GA1.1.1234567890.1717123456"
+
+           Чем больше доп. параметров мы сможем передать в CAPI -  
+      тем больше конверсий Meta сопоставит с реальными пользователями  
+         (а это приведет к более быстрой и качественной оптимизации)
+
+                      >> Additional parameters detailed guide <<
+
+
+--- [новая страница] ---
+
+Качество настройки CAPI
+
+определяется от 1 до 10
+
+В Events Manager вы можете по
+
+каждому событию посмотреть:  
+
+1) Какие параметры передаются не
+
+всегда 
+
+(напр. на скриншоте fbc параметр
+
+есть только у 3.57% юзеров) 
+
+2) Какие параметры стоит добавить
+
+чтобы поднять точность метчинга
+
+юзеров
+
+
+
+--- [новая страница] ---
+
+       Для отдельных вертикалей могут быть применены
+
+               ограничения на отправку данных
+Для спец. категорий бизнесов (финансы, медицина
+etc.) могут быть применены 3 уровня ограничений: 
+
+1) Core Setup - все ивенты приходят, но без
+пользовательских параметров
+2) Restriction on certain standard events - Purchase/
+Lead ивенты отсутствуют
+3) Full restrictions - вообще никакие ивенты не
+приходят
+
+   Meta определяет вашу вертикаль автоматически через текст на креативах
+
+   и посадочной странице. Эту информацию можно скрыть, используя CAPI.
+
+
+--- [новая страница] ---
+
+“Стандартный” веб скрипт vs CAPI
+
+
+--- [новая страница] ---
+
+Meta умеет дедуплицировать CAPI и Website-ивенты
+
+ Чтобы дедупликация сработала и одно и то же событие не засчиталось
+
+    дважды - нужно добавить новый параметр к ивенту - Event
+                                                        EventID
+                                                              ID
+
+               >> Events deduplication detailed guide <<
+
+
+--- [новая страница] ---
+
+Q&A
+ Q: Можно ли передавать одну и ту же конверсию в несколько разных пикселей?
+ A: Да, можно! Более того, я рекомендую иметь резервный пиксель на
+ отдельном BM-е, если вы работаете в нишах с высокими policy-рисками.
+
+                                                        Событие “PageView” будет
+                                                         отправлено в 2 пикселя
+                                                            одновременно:  
+
+                                                           27983058834644533
+
+                                                                   и
+
+                                                           17770340603795681
+
+
+--- [новая страница] ---
+
+Q&A
+ Q: Можно ли передавать конверсию с собственным названием вместо стандартных?
+ A: Да, можно! Только в скрипте нужно заменить fbq('track') на fbq('trackCustom')
+
+
+--- [новая страница] ---
+
+Q&A
+Q: Сколько событий надо передать в
+пиксель, чтобы он обучился?                 Q: Может ли Meta учиться на продажах,
+                                            сгенерированных другими каналами?
+A: Минимум = 100 событий, но чем
+больше - тем лучше. Ощутимый эффект         A: Да, может. Но медленно. Так как у
+наступает после 500-1000 событий            пользователей из других источников не
+                                            будет идентификатора fbclid, а значит
+                                            сработает только метчинг по имейлу /
+                                            номеру.
+
+Q: Почему не совпадает количество
+событий в Event Manager и в Ads Manager
+A: Тут может быть несколько причин. Во-     Q: Есть ли смысл ждать пока кампания /
+первых, если клик был в одну дату, а        ад сет наберут 50 ивентов?
+продажа в другую - то в Event Manager
+событие отобразиться в дату продажи, в а    A: Нет, по опыту если кампания не
+Ads Manager будет атрибутировано к дате     отработала в таргет на второй-третий
+клика. Во-вторых, если событие пришло       день - она уже не станет работать лучше.
+без идентификатора, то в Event Manager      Стоит перезапуститься на другую
+оно отобразиться, а в Ads Manager - нет.
+   аудиторию / крео.
+
+
+
+--- [новая страница] ---
+
+И главное - при настройке пикселя не забываем
+ отключать автоматический трекинг ивентов
+     (если не хотите разломать всю оптимизацию)
+
+
+--- [новая страница] ---
+
+## Распознанный текст слайдов (OCR, возможны ошибки распознавания)
+
+## Слайд 1
+Meta Performance Pro « Al
+
+Модуль 4. ыы
+Разбираем "черный ящик" Ма
+
+как направить алгоритм внужную аудиторию №
+
+И. 1.
+и от
+
+## Слайд 2
+Зинструмента для попадания в ЦА
+
+Е ©’
+
+Обучение пикселя Креативы Таргетинг
+
+происходит без участия косвенное влияние
+
+в ваших руках
+таргетолога таргетолога
+
+## Слайд 3
+Самая важная настройка
+рекламной кампании
+
+Что попросишь у Маа - только то и
+получишь в результате.
+
+1) Амагепе$$ - показы есть, кликов нет
+2) ТгаЯс - клики есть, продаж нет
+
+3) Епдадетепі - лайки и комменть
+есть, продаж нет
+
+4) Leads, App promotion - nyvgpi u
+инсталлы есть, продаж нет
+
+5) б$ае$ - самый дорогой трафик,
+самая низкая стоимость за продажу
+
+Create new campaign New ad set or ad
+
+Choose a buying type @
+
+Auction
+
+Choose a campaign objective
+Ss Awareness
+Traffic
+Engagement
+
+Sales
+
+Find people likely to purchase your
+product or service.
+
+Leads
+
+. Good for:
+App promotion
+Conversions
+
+Catalog sales
+) Messenger, Instagram and WhatsApp
+
+Calls
+
+## Слайд 4
+г
+Ме{авсегдабалансирует между интересами
+рекламодателя и собственным заработком
+
+CT ee ee ee eee ee eee А
+| і
+} a Ж Llenb “Sales” |
+| О О О О Llenn “Leads”, “App promotion”, |
+р С С © © “Engagement” |
+| в ре д р = >, Llenu “Traffic” u “Awareness” |
+| Пирамида покупательской |
+} способности |
+
+## Слайд 5
+Качество аудитории падает со временем,
+если долго не делать новых запусков
+
+г чан чинах чаи чаи чаш чаи чаи чаи ча чаи чан ча чаи ча чина чины чины’ чаи чины чи Se ЛП
+} є є Цель "баіез", новая кампания |
+} aa a нні Цель “бае5$”, старая кампания |
+| О О О О «З Llenu “Leads”, “App promotion”, |
+| С С © © "Епдадетепі" (
+| є ле д р я, >, Llenu “Traffic” u “Awareness” і
+| Пирамида покупательской |
+} способности |
+
+## Слайд 6
+Обучение - это приоритизация показа
+рекламы тем юзерам, которые наиболее
+вероятно совершат у вас покупку.
+
+Оно происходит в 3 этапа:
+
+1) Настройка передачи конверсий
+
+2) Сбор статистики
+
+3) Определение "портрета" вашей ЦА и
+приоритизация показов рекламы
+
+## Слайд 7
+Разбираем Фактыи Мифы
+
+Обучение происходит в первую очередь на уровне Меца Pixel !
+
+Обучение на уровне аккаунта / кампаний / групп объявлений / креативов также
+есть, но его влияние сильно ниже.
+
+Мета учится на всех получаемых событиях
+
+Но для каждой отдельно взятой кампании важно только одно событие - которое
+выбрано как оптимизационный ивент
+
+События за пределами 7-дневного окна не участвуют в обучении
+
+Если лаг между кликом и конверсией больше 7 дней - стоит выбрать для оптимизации
+другое событие, либо научиться прогнозировать ЕТ\/ юзеров.
+
+Пиксель учится на реальных пользователях, не на ивентах
+
+Если при отправке ивента не будет одного идентификатора юзера (ЕВСИЮ, САШО, етай,
+рПопе питБе!) - на таких ивентах пиксель не будет учиться
+
+## Слайд 8
+Вся информация о пользователе и источнике
+Knnka “3aluuta” B Facebook Click ID (FBCLID)
+
+https://website.com/?fbclid=IwAR3
+
+60-70 символов
+
+Этот идентификатор добавляется в конце ЦВЕ
+при переходе юзера с Мета рекламы на ваш продукт
+
+## Слайд 9
+PageView
+
+Просмотр каждой страницы сайта .
+
+Какие этапы воронки стоит передавать в Мета
+
+ViewContent
+
+Просмотр карточки товара
+
+! Раде\еми - просмотр каждой страницы сайта
+
+Міем/Сопіепі - просмотр карточки товара они
+
+Добавление товара в корзину
+
+AddToCart - добавление товара в корзину
+
+InitiateCheckout
+Старт заполнения формы заказа
+или лид-формы
+
+ІпіййакеСпескКоці - старт заполнения формы заказы
+или лид-формы
+Lead
+
+Lead - oTnpaBKa лид-формы is ‘
+правка лид- формы
+Сотр!аеВедгаНоп - регистрация на продукте
+
+CompleteRegistration
+
+Регистрация на продукте
+
+StartTrial - активация бесплатного {па!-периода
+
+! Ригспазе - успешно оформленный заказ .
+StartTrial
+Активация бесплатного #а!-периода
+
+Документация по стандартным неймингам ивентов:
+https://www.facebook.com/business/help/402791146561655
+
+оооосоо9оое
+
+Purchase 1
+.
+
+Успешно оформленный заказ
+
+## Слайд 10
+“Стандартный”
+скрипт для сайта Conversion API
+(Google Tag Manager)
+
+ 
+
+a
+
+## Слайд 11
+Your Website
+) о)
+4 —— > in
+
+‘Sh
+
+Conversion
+
+Настраивается маркетологом
+через боодіе Тад Мападег
+
+Ф
+
+Meta Pixel
+
+O
+
+## Слайд 12
+Tag Configuration
+
+ры Стандартный
+и тег KOH версии
+
+Custom HTML Tag
+
+HTML @
+
+1 «1-- Meta Pixel Code —->
+
+2 <script>
+
+3 !function(f,b,e,v,n,t,s)
+
+4 {if(f.fbq) return;n=f.fbq=function(}{n.callMethod?
+
+5 n.callMethod.apply(n, arguments) ;n. queue. push(arguments) };
+6 if(!f._fbq)f._fbq=n;n.push=n3n. loaded=!0;n.version='2.0';
+7 n.queue=[];t=b.createElement(e) ;t.async=!0;
+
+8 t.src=s;s=b.getElementsByTagName(e) [9] ;
+
+9 s.parentNode.insertBefore(t,s)}(window, document, 'script',
+10 ‘https://connect.facebook.net/en_US/fbevents.js');
+
+11 fbq(‘init', ‘27983058834644533');  ———_______y ID ukcena
+12 fbq(‘track', ‘PageView'); 9 ————_—__ Название ивента
+
+13 </script>
+15 <noscript><img height="1" width="1" style="display:none"
+16 src="https://www. facebook.com/tr? id=27983058834644533&ev=PageView&noscript=1"
+
+17 /></noscript>
+18 <!-- End Meta Pixel Code -->
+
+Triggering
+Firing Triggers
+
+All Pages
+Page View
+
+## Слайд 13
+Tag Configuration Ter события
+
+Tag Type
+
+к зе “Purchase”
+
+Custom HTML Tag
+
+HTML @
+
+1 <!— Meta Pixel Code —>
+
+2 <script>
+
+3 !function(f,b,e,v,n,t,s)
+
+4 {if(f.fbq) return; n=f. fbq=function(){n.callMethod?
+
+5 n.callMethod. apply(n, arguments) ;n. queue. push(arguments)};
+6 if(!f._fbq) f._fbq=njn. push=n;n. loaded=!0;n.version='2.0';
+7 n.queu ;t=b.createELement(e);t.async=!0;
+
+8 t.src=s;b.getElementsByTagName(e) [0];
+
+9 s,parentNode. insertBefore(t,s)}(window, document, ‘script’,
+19 ‘https://connect. facebook.net/en_US/fbevents.js');
+
+11 fbq('init', '27983058834644533');
+
+12 fbq('track', ‘Purchase’, {value: {{SUM}}, currency: ‘USD'}); Добавляются новые параметры:
+13 «/зсгірі»
+
+14 суммаивалютатранзакции
+15 <noscript><img height="1" width="1" style="display:none"
+
+16 src="https://ww. facebook. com/tr? id=27983058834644533&ev=Purchase&noscript=1"
+
+17 /></noscript>
+
+18 <!-- End Meta Pixel Code -->
+
+ 
+
+ 
+
+Triggering
+
+Firing Triggers
+
+о Раде Зиссе55
+Page View
+
+## Слайд 14
+CRM —> Meta Pixel
+
+Your Website
+eer a)
+
+CRM
+
+НИХ Conversion API*
+Настраивается
+В разработчиком
+
+>> CAPI implementation detailed guide <<
+
+ 
+
+Meta Pixel
+
+## Слайд 15
+Обогащение данных - передача
+доп. параметров
+
+Параметры пользователя Параметры конверсии
+
+client_ip_address: "123.123.123.123" currency: "USD"
+client_user_agent: Mozilla/5.0 (Linux; Android 10; K) value: 67.0
+
+em: "test@gmail.com" id: "123456"
+
+ph: "0661111111" quantity: 2
+
+ct: "Kyiv"
+
+external_id: "GA1.1.1234567890.1717123456"
+
+Чем больше доп. параметров мы сможем передать в САР! -
+тем больше конверсий Meta сопоставит с реальными пользователями
+(а это приведет к более быстрой и качественной оптимизации)
+
+>> Additional parameters detailed guide <<
+
+## Слайд 16
+Качество настройки САР!
+определяєтся от 1 до 10
+
+В Емепі5 Мападег вь можете по
+каждому событию посмотреть:
+
+1) Какие параметры передаются не
+всегда
+
+(напр. на скриншоте їрс параметр
+есть только у 3.57% юзеров)
+
+2) Какие параметры стоит добавить
+чтобы поднять точность метчинга
+юзеров
+
+Event match quality score (web) @
+
+5.7/10
+
+Current parameter performance
+
+Shared parameters
+Review the customer information you've added to this event and address any active diagnostics issues. See formatting
+requirements
+
+Customer Information @ Actions @ Percent of Events Sending @
+
+Email 100% of total events
+Hashed
+
+IP Address 100% of total events
+Not hashed - no hash required
+
+User Agent 100% of total events
+Not hashed - nohash required
+
+Click ID (fbc)
+
+ао 3.57% of total events
+Not hashed - no hash required 4 2 -
+
+Other parameters
+‘Send more parameters for your events to see additional conversions reported.
+
+Parameter Potential Outcome
+
+Phone number 16.68% median increase in additional conversions reported
+
+Browse hp) a 9.86% median increase in additional conversions reported
+External ID
+
+9.86% median increase in additional conversions reported
+Not hashed - no hash required
+
+## Слайд 17
+Для отдельных вертикалей могут быть применены
+ограничения наотправку данных
+
+ 
+
+Для спец. категорий бизнесов (финансы, медицина
+etc.) MOryT быть применены З уровня ограничений: Ф Data sharing restrictions applied
+One or more of your data sources are in categories
+1) Core Setup - все ивенты приходят, но без that apply core setup. Specifically, you won't be able
+пользовательских параметров to send custom parameters and anything in a URL
+following the domain. For details on these restrictions,
+2) Restriction on certain standard events - Purchase/ or to request a review if you believe the categories are
+
+| еаа ивенты отсутствуют incorrect, select Manage categories. About core setup
+
+вы М t i
+3) Ри тезисвоп$ - вообще никакие ивенты не
+
+приходят
+
+ 
+
+Мета определяет вашу вертикаль автоматически через текст на креативах
+и посадочной странице. Эту информацию можно скрыть, используя CAPI.
+
+## Слайд 18
+“Стандартный” веб скрипт \$ САР!
+
+ 
+
+ 
+
+Подходит для событий,
+происходящих вне сайта
+
+Отправка событий может
+быть заблокирована
+
+Возможна фильтрация
+ивентов перед отправкой
+
+“Обогащение” данных
+перед отправкой ивента
+
+Видна категория вашего
+сайта -> ограничения Меа
+
+“> Мм
+
+Web Script (GTM)
+
+Х Нет
+
+м Да
+(недострел 5-15%)
+
+Х Нет
+
+Х Нет
+
+м" Да
+
+## Слайд 19
+Мета умеет дедуплицировать САРІ и еббіїе-ивенть
+
+Event overview Event deduplication
+Deduplication is a process used to prevent our system from counting the same event twice. Go to
+Event coverage Diagnostics to find any active issues with deduplication.
+
+Event match quality
+
+Event deduplication Deduplication keys @ Best practices
+
+The average number of events with deduplication keys from the last 7 days.
+Event parameters
+
+Dedupe Keys Browser events Server events Event coverage rate @
+Data freshness — = = =
+
+Sampled activities EventID Recommended 6 (100%) 9 (100%) 9419%
+Ad sets
+Other dedupe keys
+
+Event source
+Total event coverage rate @
+
+Чтобы дедупликация сработала и одно и то же событие не засчиталось
+дважды - нужно добавить новый параметр к ивенту - | Емеп 2.
+
+>> Events deduplication detailed guide <<
+
+## Слайд 20
+О: Можно ли передавать одну и ту же конверсию в несколько разных пикселей?
+
+А: Да, можно! Более того, я рекомендую иметь резервный пиксель на
+отдельном ВМ-е, если вы работаете в нишах с высокими ройсу-рисками.
+
+<|—— Meta Pixel сое —>
+
+<script>
+
+!function(f,b,e,v,n,t,s)
+
+{if (f.fbq) return; n=f. fbg=function(){n.callMethod?
+n.callMethod.apply(n, arguments) :n.queue.push(arguments)};
+if(!f._fbq) f._fbg=n;n.push=n;n. loaded=!0;n.version='2.0';
+n,.queue=[] ; t=b. createElement(e);t.async=!0;
+t.src=v;s=b. getE lementsByTagName(e) [0] ;
+
+s.parentNode. insertBefore(t,s)}(window, document, 'script',
+‘https://connect. facebook.net/en_US/fbevents.js');
+fbq('init', '27983058834644533');
+
+fbq('init', '17770340603795681');
+
+fbq('track', 'PageView');
+
+</script>
+
+<noscript><img height="1" width="1" style="display:none"
+
+src="https://www. facebook. com/tr?id=27983058834644533&ev=PageV iew&noscript=
+src="https://ww. facebook. com/tr?id=17770340603795681&ev=PageV iew&noscript=
+
+/></noscript>
+<!— End Meta Pixel Code ——>
+
+Событие “Раде\Лем/” будет
+отправленов 2 пикселя
+одновременно:
+
+27983058834644533
+
+и
+17770340603795681
+
+1"
+1"
+
+## Слайд 21
+О: Можно ли передавать конверсию с собственным названием вместо стандартных?
+
+А: Да, можно! Только в скрипте нужно заменить Юа(“гаск') на 5а(“гаскСи${юопт')
+
+<!— Meta Pixel, Code ——>
+
+<script>
+
+!function(f,b,e,v,n,t,s)
+
+{if (f.fbq) return; n=f. fbq=function(){n.callMethod?
+n.callMethod. apply(n, arguments) :n.queue. push(arguments)};
+if (!f._fbq) f._fbq=n;n.push=n;n. loaded=!0;n.version='2.0';
+n,.queue=[] ; t=b. createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e) [9];
+
+s.parentNode. insertBefore(t,s)}(window, document, 'script',
+"https://connect. facebook.net/en_US/fbevents.js');
+fbq('init', '27983058834644533');
+
+fbq('trackCustom', 'BestConversion');
+
+</script>
+
+<noscript><img height="1" width="1" style="display:none"
+
+src="https://ww. facebook. com/tr?id=27983058834644533&ev=PageView&noscript=1"
+/></noscript>
+
+<!— End Meta Pixel Code -—>
+
+## Слайд 22
+О: Сколько событий надо передать в
+пиксель, чтобы он обучился?
+
+А: Минимум = 100 событий, но чем
+больше - тем лучше. Ощутимый эффект
+наступает после 500-1000 событий
+
+Q: Почему не совпадает количество
+
+собьтий в Емепі Мападег и в Ад5 Мападег
+
+А: Тут может бьть несколько причин. Во-
+первых, если клик был в одну дату, а
+продажа в другую - то в Еуег{ Мападег
+событие отобразиться в дату продажи, ва
+Аа$ Мападег будет атрибутировано к дате
+клика. Во-вторых, если событие пришло
+без идентификатора, то в Еуеп{ Мападег
+оно отобразиться, ав А4$ Мападег - нет.
+
+О: Может ли Мета учиться на продажах,
+сгенерированных другими каналами?
+
+А: Да, может. Но медленно. Так как у
+пользователей из других источников не
+будет идентификатора Трс!Я, а значит
+сработает только метчинг по имейлу /
+номеру.
+
+О: Есть ли смысл ждать пока кампания /
+ад сет наберут 50 ивентов?
+
+А: Нет, по опыту если кампания не
+отработала в таргет на второй-третий
+день - она уже не станет работать лучше.
+Стоит перезапуститься на другую
+аудиторию / крео.
+
+## Слайд 23
+Note: As of any new Pixel you add to your business portfolio will have
+
+. By having this setting on, you agree to
+allow Al to identify and a ing events from your website. Standard events from your
+website will be continuously identified and added based on your website activity. You can
+
+review detected events, manage individual events or turn this feature off at any time in
+
+  
+
+Events Manager's Settings tab
+
++ Select ad accounts
+
+Track events automatically without code off @
+
+Your dataset can find and report on valuable website events, such as purchases or registrations, based on your
+site traffic, button text and page metadata. This feature can help you set up events without having to install
+code. You can choose to turn this functionality on or off. L 1 птоге
