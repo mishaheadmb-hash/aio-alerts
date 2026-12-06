@@ -904,25 +904,32 @@ def weekly_reports(co_all):
 # ================= v7: buyer Q&A (answered by the hourly run) =================
 QBTN = {'📊 Моя статистика': 'stat', '📉 Чому я в мінусі': 'minus', '🏆 Топ офери': 'offers', '🌍 Топ гео': 'geo',
         '🖼 Мої креативи': 'creos', '🔥 Що зливає зараз': 'now', '💡 Що запустити / вимкнути': 'launch',
-        '⚖️ Беззбиткова CPL': 'be', '🏦 Мої кабінети': 'accs'}
+        '⚖️ Беззбиткова CPL': 'be', '🏦 Мої кабінети': 'accs', '🆚 Порівняй з кращим': 'vs', '📈 Скільки ще влити': 'scale',
+        '📍 Плейсменти': 'place', '🔎 Пачка за назвою': 'packhelp'}
 MENU_ROWS = [['📊 Моя статистика', '📉 Чому я в мінусі'], ['🏆 Топ офери', '🌍 Топ гео'], ['🖼 Мої креативи', '🔥 Що зливає зараз'],
-             ['💡 Що запустити / вимкнути', '⚖️ Беззбиткова CPL'], ['🏦 Мої кабінети']]
+             ['💡 Що запустити / вимкнути', '⚖️ Беззбиткова CPL'], ['🆚 Порівняй з кращим', '📈 Скільки ще влити'],
+             ['📍 Плейсменти', '🔎 Пачка за назвою'], ['🏦 Мої кабінети']]
 QCMD = {'stat': 'stat', 'minus': 'minus', 'offers': 'offers', 'geo': 'geo', 'creos': 'creos', 'now': 'now', 'launch': 'launch',
-        'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start'}
-QKW = [('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
+        'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start', 'vs': 'vs', 'scale': 'scale',
+        'place': 'place', 'pack': 'pack'}
+QKW = [('place', ['плейсмент', 'placement', 'reels', 'рілс', 'рилс', 'stories', 'сторіс', 'audience network', 'marketplace']),
+       ('scale', ['влити', 'влить', 'масштаб', 'бюджет']), ('vs', ['порівн', 'сравн', 'кращ', 'лучш']),
+       ('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
        ('be', ['беззбит', 'безубыт', 'ціна рег', 'вартість рег', 'cpl']), ('creos', ['крео', 'креатив']), ('offers', ['офер', 'оффер', 'offer']),
        ('geo', ['гео', 'geo', 'країн', 'стран']), ('now', ['злива', 'слива', 'зараз', 'сейчас']),
        ('accs', ['кабінет', 'кабинет', 'бан', 'акк', 'баланс']), ('stat', ['стат', 'roi', 'рой', 'профіт', 'профит'])]
 QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мінусі'), ('offers', 'Топ офери'), ('geo', 'Топ гео'), ('creos', 'Мої креативи'),
          ('now', 'Що зливає зараз'), ('launch', 'Що запустити / вимкнути'), ('be', 'Беззбиткова CPL по гео'),
-         ('accs', 'Мої кабінети'), ('menu', 'Меню')]
+         ('vs', 'Порівняй з кращим на моїх звʼязках'), ('scale', 'Скільки ще влити'), ('place', 'Плейсменти'),
+         ('pack', 'Пачка за назвою: /pack EN 51'), ('accs', 'Мої кабінети'), ('menu', 'Меню')]
 QOUT = []   # (chat, text, with_keyboard)
 KB = json.dumps({'keyboard': [[{'text': t} for t in r] for r in MENU_ROWS], 'resize_keyboard': True, 'is_persistent': True}, ensure_ascii=False)
 MENU_TXT = ("🤖 <b>Питай бота про свою статистику</b>\nНатисни кнопку внизу або напиши питання своїми словами (наприклад «чому я в мінусі», «топ гео»).\n"
             "⏱ Відповідь приходить з найближчою щогодинною перевіркою — до години.\n\n"
             "📊 статистика: факт / з дольотами / прогноз\n📉 чому в мінусі: де втрачаєш і чому (дорога рега, approve, слабкий офер)\n"
             "🏆 / 🌍 твої та командні топ-офери й гео\n🖼 креативи: що тягне, що зливає\n🔥 пачки, що зливають сьогодні\n"
-            "💡 що запустити / вимкнути\n⚖️ беззбиткова ціна реги по гео\n🏦 кабінети: бани, оплата, баланс")
+            "💡 що запустити / вимкнути\n⚖️ беззбиткова ціна реги по гео\n🆚 порівняння з кращим баєром на твоїх звʼязках\n"
+            "📈 скільки ще можна влити по звʼязках\n📍 плейсменти: які зливають\n🔎 пачка за назвою: напиши «пачка EN 51»\n🏦 кабінети: бани, оплата, баланс")
 
 def fetch_updates():
     """getUpdates from stored offset; hourly runs advance the offset, --daily/--dry only peek"""
@@ -950,6 +957,8 @@ def parse_q(text, head):
     if not t: return None, None
     if t in QBTN: return QBTN[t], None
     arg = None
+    m_ = re.match(r'^(?:/pack(?:@\S+)?|пачка|пачку|пачки)\s+(.+)$', t, re.I | re.S)
+    if m_: return 'pack', m_.group(1).strip()[:60]
     if t.startswith('/'):
         parts = t[1:].split(None, 1); cmd = parts[0].split('@')[0].lower()
         if cmd in QCMD:
@@ -974,10 +983,11 @@ class QD:
         names = campaign_names()
         grp = {}
         for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_3']), []).append(v)
-        A, C, D = {}, {}, {}
+        A, C, D = {}, {}, {}; s.CU = {}; s.AD = {}
         for (o, c, day), rows in grp.items():
             n = OW.get(o)
             if n not in BUY: continue
+            s.CU.setdefault(n, set()).add(c)
             d = dt.date.fromisoformat(day); age = (TODAY - d).days
             has = lambda v: gm(v, 'r') or gm(v, 'p') or gm(v, 'rev')
             real = [v for v in rows if (v['group_2'] in DM and DM[v['group_2']][0] != 'IGN') or (v['group_2'] not in DM and has(v))]
@@ -992,7 +1002,7 @@ class QD:
             if not real and pure_ms: items.append(('?', pure_ms, 0, 0, 0, 0))
             for of, ms, r, p, rf, rv in items:
                 xs = [D.setdefault(n, {}).setdefault(d, [0] * 5)]
-                if d < TODAY: xs += [A.setdefault((n, gg, of), [0] * 5), C.setdefault((n, cn), [0] * 5)]
+                if d < TODAY: xs += [A.setdefault((n, gg, of), [0] * 5), C.setdefault((n, cn), [0] * 5), s.AD.setdefault((n, gg, of), {}).setdefault(d, [0] * 5)]
                 for x in xs:
                     x[0] += ms; x[1] += r; x[2] += p; x[3] += rf; x[4] += rv
         s._c = (A, C, D); return s._c
@@ -1267,9 +1277,179 @@ def q_accs(qd, n):
     if p['low']: out.append("💰 Закінчується баланс:\n" + '\n'.join('• ' + x for x in p['low'][:10]))
     return out
 
+
+def _video_share(ads2):
+    """share of spend on video ads by (buyer, geo) and buyer, yesterday + today"""
+    V = {}
+    for x in ads2:
+        b = (x.get('owner') or {}).get('name')
+        if b not in BUY: continue
+        gg = geo_of(((x.get('facebook_campaign') or {}).get('name') or '') + ' ' + ((x.get('facebook_adset') or {}).get('name') or '')) or '?'
+        vid = bool((x.get('_identity') or {}).get('is_video'))
+        for k in ((b, gg), (b, '*')):
+            v = V.setdefault(k, [0, 0]); v[0] += x.get('spend') or 0; v[1] += (x.get('spend') or 0) if vid else 0
+    return V
+
+def q_vs(qd, n):
+    A, C, D = qd.cohort()
+    if not n: return ["🆚 Для порівняння вкажи баєра: /vs імʼя"]
+    V = _video_share(qd.ads2)
+    mine = sorted([(x[0], g, o, x) for (b, g, o), x in A.items() if b == n and g != '?' and o != '?' and x[0] >= 200], reverse=True)[:4]
+    out = [f"🆚 <b>Ти проти кращого баєра на твоїх звʼязках</b> · {esc(n)} <i>(кліки за 7 днів, прогноз з дольотами)</i>"]
+    if not mine: return out + ["Замало даних: потрібно від $200 на звʼязку гео × офер за 7 днів."]
+    head = n not in BUY or False
+    for ms, g, o, x in mine:
+        oth = [(roi(y[3], y[0]), b, y) for (b, g2, o2), y in A.items() if g2 == g and o2 == o and b != n and y[0] >= 300 and y[1] >= 20]
+        team = _sum([y for (b, g2, o2), y in A.items() if g2 == g and o2 == o])
+        out.append(f"\n<b>{esc(g)} · {esc(o)}</b>")
+        def row(lab, y, vb=None):
+            vs_ = V.get((vb, g)) if vb else None
+            vtxt = f" · відео {vs_[1]/vs_[0]*100:.0f}%" if vs_ and vs_[0] >= 50 else ''
+            return f"{lab}: CPL ${y[0]/max(y[1],1):.2f} · approve {y[2]/max(y[1],1)*100:.1f}% · ROI <b>{pct(roi(y[3], y[0]))}</b> · {money(y[0])}{vtxt}"
+        out.append(row('👤 ти', x, n))
+        if oth:
+            r_, b, y = max(oth)
+            out.append(row('🏆 кращий у команді', y, b))
+            tips = []
+            if y[0] / max(y[1], 1) < 0.85 * x[0] / max(x[1], 1): tips.append('рега в нього дешевша — дивись креативи/аудиторію')
+            if y[2] / max(y[1], 1) > 1.15 * x[2] / max(x[1], 1): tips.append('approve вищий — якісніший трафік (плейсменти, вік)')
+            vm, vb_ = V.get((n, g)), V.get((b, g))
+            if vm and vb_ and vm[0] >= 50 and vb_[0] >= 50 and abs(vm[1] / vm[0] - vb_[1] / vb_[0]) >= 0.3:
+                tips.append(f"у нього {'більше' if vb_[1]/vb_[0] > vm[1]/vm[0] else 'менше'} відео — спробуй {'відео' if vb_[1]/vb_[0] > vm[1]/vm[0] else 'статику'}")
+            if tips and r_ > roi(x[3], x[0]): out.append('   ↳ ' + '; '.join(tips))
+            elif r_ <= roi(x[3], x[0]): out.append('   ↳ ти тут кращий у команді 💪')
+        else: out.append("   інших баєрів із $300+ на цій звʼязці немає")
+        out.append(row('👥 команда', team))
+    out.append("\n<i>Відео — частка бюджету на відеокреативи за учора й сьогодні.</i>")
+    return out
+
+def q_scale(qd, n):
+    A, C, D = qd.cohort(); AD = qd.AD
+    keys = [k for k in AD if (n is None or k[0] == n) and k[1] != '?' and k[2] != '?']
+    rows = []
+    for k in keys:
+        days = AD[k]
+        last3 = [days.get(TODAY - dt.timedelta(days=i), [0] * 5) for i in range(1, 4)]
+        prev4 = [days.get(TODAY - dt.timedelta(days=i), [0] * 5) for i in range(4, 8)]
+        l, p = _sum(last3), _sum(prev4)
+        if l[0] + p[0] < 300 or l[0] < 100: continue
+        r3, r4, r7 = roi(l[3], l[0]), roi(p[3], p[0]) if p[0] else None, roi(l[3] + p[3], l[0] + p[0])
+        d3, d4 = l[0] / 3, p[0] / 4 if p[0] else 0
+        grow = d4 and d3 >= 1.2 * d4
+        if r3 < 0 and r7 < 10: v, tip = '🔻', f"зменшуй: останні 3 дні ROI {pct(r3)}"
+        elif r3 >= 30 and r7 >= 25:
+            if grow and r4 is not None and r3 >= r4 - 10: v, tip = '🚀', f"бюджет уже ріс (${d4:.0f}→${d3:.0f}/день), а ROI тримається — можна ще +30%"
+            elif grow: v, tip = '🟢', f"після росту бюджету ROI просів ({pct(r4)}→{pct(r3)}), але ще в запасі — +15–20%"
+            else: v, tip = '🚀', "ROI з запасом — пробуй +20–30% бюджету на день"
+        elif grow and r4 is not None and r3 < r4 - 15: v, tip = '⏸', f"при рості бюджету ROI просів ({pct(r4)}→{pct(r3)}) — тримай ~${d4:.0f}/день"
+        else: v, tip = '⏸', "тримай поточний рівень"
+        rows.append((l[0] + p[0], k, v, tip, d3, r3, r7))
+    order = {'🚀': 0, '🟢': 1, '⏸': 2, '🔻': 3}
+    rows.sort(key=lambda z: (order[z[2]], -z[0]))
+    out = [f"📈 <b>Скільки ще влити · {_who(n)}</b> <i>(7 днів по днях, прогноз з дольотами)</i>"]
+    if not rows: return out + ["Замало даних: потрібно від $300 на звʼязку за 7 днів."]
+    for ms, (b, g, o), v, tip, d3, r3, r7 in rows[:(12 if n else 15)]:
+        out.append(f"{v} {'' if n else esc(b) + ': '}<b>{esc(g)} · {esc(o)}</b> — ~{money(d3)}/день · ROI 3 дні {pct(r3)} / 7 днів {pct(r7)}\n   ↳ {tip}")
+    out.append("\n<i>Піднімай кроками 20–30% раз на добу, не різко — щоб не скидати навчання.</i>")
+    return out
+
+PL_NAMES = {'Facebook_Mobile_Reels': 'FB Reels', 'Instagram_Reels': 'IG Reels', 'Facebook_Marketplace': 'FB Marketplace', 'Others': 'Інші',
+            'Facebook_Mobile_Feed': 'FB Feed', 'Instagram_Feed': 'IG Feed', 'Instagram_Stories': 'IG Stories', 'Facebook_Instream_Video': 'FB In-stream відео',
+            'Facebook_Stories': 'FB Stories', 'an': 'Audience Network', 'Facebook_Desktop_Feed': 'FB Desktop Feed', 'Instagram_Explore_Grid_Home': 'IG Explore',
+            'Facebook_Profile_Feed': 'FB Profile Feed', 'Instagram_Search': 'IG Search', 'Threads_Feed': 'Threads', 'Facebook_Right_Column': 'FB права колонка',
+            'Whatsapp_Status': 'WhatsApp Status'}
+def placements(camps=None):
+    tb = 'Tracker\\Other'
+    md = {"clickhouse_key": "string_fields[58ae7ffd-d1c9-412e-aa8c-191480ddc3b9]", "key": "field-58ae7ffd-d1c9-412e-aa8c-191480ddc3b9", "model_key": "column", "clickhouse_model_key": None, "type": "column"}
+    b = {'request': {tb: {'table': tb, 'page': 1, 'limit': 100, 'search': '', 'sort_key': '', 'sort_direction': 'desc', 'analytics_position': 1, 'filters': [],
+         'dates': [f'{TODAY - dt.timedelta(days=7)} 00:00:00', f'{TODAY - dt.timedelta(days=1)} 23:59:59', 'Europe/Kiev'], 'hide_empty_metrics': True, 'show_empty_fields': False,
+         'hide_bots': True, 'unwrap_tree': False, 'hide_trash': True, 'event_time_attribution': False, 'back_fix_attribution': False,
+         'metric_filters': ([{'key': 'campaign_uuid', 'type': 'column', 'operator': 'in', 'value': sorted(camps)}] if camps else []),
+         'metric_definition': md, 'metric_definitions': [], 'meta_spend_attribution_engine_level': 'campaign', 'metrics': [MET['ms'], MET['rev'], MET['p'], MET['r']]}}}
+    d = aio('tables/data', b)
+    if tb not in d: log('placements error', json.dumps(d)[:200]); return {}
+    out = {}
+    for x in d[tb]['response']['rows']:
+        k = x.get('_identity') or ''
+        k = PL_NAMES.get(k, 'не передано' if (not k or '{' in k) else k)
+        o = out.setdefault(k, [0, 0, 0, 0])
+        o[0] += mv(x, 'ms'); o[1] += mv(x, 'r'); o[2] += mv(x, 'p'); o[3] += mv(x, 'rev')
+    return out
+
+def _ap(x): return f" · approve {x[2]/x[1]*100:.1f}%" if x[1] and x[2] <= x[1] else ''
+
+def q_place(qd, n):
+    A, C, D = qd.cohort()
+    def kf(vals):
+        t = _sum(vals); return t[3] / t[4] if t[4] else 1.0
+    T = placements()
+    kt = kf([x for x in A.values()])
+    out = [f"📍 <b>Плейсменти · {_who(n)}</b> <i>(кліки за 7 днів; ROI з поправкою на доліти)</i>"]
+    if not n:
+        tt = _sum([v for v in T.values()], 4)
+        for k, x in sorted(T.items(), key=lambda kv: -kv[1][0])[:14]:
+            if x[0] < 100: continue
+            r_ = roi(x[3] * kt, x[0])
+            out.append(f"{'🔴' if r_ <= -10 else '🟢' if r_ >= 20 else '⚪️'} <b>{esc(k)}</b> — {money(x[0])} ({x[0]/max(tt[0],1)*100:.0f}%) · CPL ${x[0]/max(x[1],1):.2f}{_ap(x)} · ROI {pct(r_)}")
+        return out
+    camps = getattr(qd, 'CU', {}).get(n)
+    if not camps: return out + ["Не знайшов твоїх кампаній за 7 днів."]
+    M = placements(camps)
+    km = kf([x for (b, g, o), x in A.items() if b == n])
+    tm = _sum([v for v in M.values()], 4)
+    if tm[0] < 100: return out + ["Замало витрат за 7 днів (від $100)."]
+    r_all = roi(tm[3] * km, tm[0])
+    out.append(f"Разом {money(tm[0])} · ROI {pct(r_all)}")
+    bad = []
+    for k, x in sorted(M.items(), key=lambda kv: -kv[1][0])[:12]:
+        if x[0] < 30: continue
+        r_ = roi(x[3] * km, x[0]); t = T.get(k)
+        tr = f" · у команди {pct(roi(t[3] * kt, t[0]))}" if t and t[0] >= 300 else ''
+        sh = x[0] / tm[0]
+        mark = '🔴' if (sh >= 0.05 and r_ < 0 and (r_ <= r_all - 15 or r_ <= -30)) else '🟢' if r_ >= max(r_all, 0) + 15 else '⚪️'
+        if mark == '🔴': bad.append((k, x[0], r_))
+        out.append(f"{mark} <b>{esc(k)}</b> — {money(x[0])} ({sh*100:.0f}%) · CPL ${x[0]/max(x[1],1):.2f}{_ap(x)} · ROI {pct(r_)}{tr}")
+    if bad: out += ["", "👉 Спробуй виключити або винести в окремий сетап: " + ', '.join(f"<b>{esc(k)}</b> ({money(ms)}, ROI {pct(r_)})" for k, ms, r_ in bad)]
+    else: out += ["", "👍 Явно збиткових плейсментів немає."]
+    out.append("<i>Витрати по плейсментах розподілені AIO за кліками — орієнтир, не точна цифра Meta.</i>")
+    return out
+
+def q_pack(qd, n, q):
+    ql = (q or '').lower().strip()
+    hits = {}
+    for src, rows in (('2d', qd.ads2), ('t', qd.ads)):
+        for x in rows:
+            b = (x.get('owner') or {}).get('name')
+            if b not in BUY or (n and b != n): continue
+            k = ((x.get('facebook_adset') or {}).get('name') or '?').strip()
+            if ql not in k.lower(): continue
+            h = hits.setdefault((b, k), {'camp': ((x.get('facebook_campaign') or {}).get('name') or ''), 't': x.get('facebook_created_time') or '', '2d': [0] * 4, 't_': [0] * 4, 'ads': {}})
+            a = h['2d' if src == '2d' else 't_']
+            a[0] += x.get('spend') or 0; a[1] += mv(x, 'r'); a[2] += mv(x, 'p'); a[3] += mv(x, 'rev')
+            if src == '2d':
+                an = ((x.get('_identity') or {}).get('name') or '?')
+                c = h['ads'].setdefault(an, [0] * 4); c[0] += x.get('spend') or 0; c[1] += mv(x, 'r'); c[2] += mv(x, 'p'); c[3] += mv(x, 'rev')
+            if x.get('facebook_created_time') and (not h['t'] or x['facebook_created_time'] < h['t']): h['t'] = x['facebook_created_time']
+    out = [f"🔎 <b>Пачка «{esc(q)}»</b> · {_who(n)} <i>(факт без дольотів)</i>"]
+    if not hits: return out + ["Не знайшов пачок із такою назвою серед витрат за учора й сьогодні (оголошення від $20 за 2 дні або від $10 сьогодні). Перевір написання або вкажи коротшу частину назви."]
+    for (b, k), h in sorted(hits.items(), key=lambda kv: -kv[1]['2d'][0])[:3]:
+        t, two = h['t_'], h['2d']; y = [max(two[i] - t[i], 0) for i in range(4)]
+        be, gg = be_for(b, h['camp'] + ' ' + k)
+        ct = kyiv(h['t']) if h['t'] else None
+        out.append(f"\n📦 <b>{esc(k)}</b>" + ('' if n else f" · {esc(b)}") + f"\n📍 {esc(h['camp'][:60])}" + (f" · створено {ct:%d.%m %H:%M}" if ct else ''))
+        for lab, a in (('сьогодні', t), ('учора (оголошення від $20)', y)):
+            if a[0] < 1: continue
+            cpl = a[0] / a[1] if a[1] else None
+            out.append(f"{lab}: {money(a[0])} · {a[1]} рег" + (f" · CPL ${cpl:.2f}" if cpl else '') + f" · {a[2]} пок. · ROI {pct(roi(a[3], a[0]))}")
+        if be: out.append(f"беззбиткова CPL{' ' + gg if gg else ''}: ${be[0]:.2f}")
+        ads = sorted(h['ads'].items(), key=lambda kv: -kv[1][0])[:6]
+        if len(ads) > 1: out += ["креативи (учора + сьогодні):"] + [f"  №{esc(an[:25])} — {money(c[0])} · {c[1]} рег · {c[2]} пок. · ROI {pct(roi(c[3], c[0]))}" for an, c in ads]
+    if len(hits) > 3: out.append(f"\n…і ще {len(hits) - 3} пачок з таким текстом — уточни назву.")
+    return out
+
 QFN = {'stat': q_stat, 'minus': q_minus, 'offers': lambda qd, n: _top(qd, n, 'offer', '🏆 <b>Топ офери</b>'),
        'geo': lambda qd, n: _top(qd, n, 'geo', '🌍 <b>Топ гео</b>'), 'creos': q_creos, 'now': q_now, 'launch': q_launch,
-       'be': q_be, 'rank': q_rank, 'accs': q_accs}
+       'be': q_be, 'rank': q_rank, 'accs': q_accs, 'vs': q_vs, 'scale': q_scale, 'place': q_place}
 
 def answer_questions(upd, ads, ads2, accs):
     """answer buyer questions sent since the last run"""
@@ -1299,19 +1479,23 @@ def answer_questions(upd, ads, ads2, accs):
         if not head and n not in BUY: continue
         key, arg = parse_q(m.get('text'), head)
         if not key: continue
-        if head and arg:
+        if key == 'pack':
+            if not arg: key = 'packhelp'
+        elif head and arg:
             n = next((b for b in BUY if b.lower() == arg.lower().lstrip('@')), None)
             if not n:
                 QOUT.append((chat, f"Не знайшов баєра «{esc(arg)}». Імена як в AIO, напр.: {esc(', '.join(sorted(BUY)[:8]))}…", False)); continue
         ql.append({'d': str(TODAY), 'h': LNOW.hour, 'n': n or 'HEAD', 'q': key, **({'t': (m.get('text') or '')[:80]} if key == 'unknown' else {})})
-        if (chat, key, n) in done: continue
-        done.add((chat, key, n))
+        if (chat, key, n, arg) in done: continue
+        done.add((chat, key, n, arg))
         if key == 'rank' and not head: key = 'menu'      # ranking is for head/CEO only
         if key == 'start': continue      # welcome is sent by discover_chats / announce
         if key in ('menu', 'unknown'):
             pre = "Не зрозумів питання 🙈 Обери кнопку або сформулюй інакше.\n\n" if key == 'unknown' else ''
             QOUT.append((chat, pre + MENU_TXT, True)); continue
-        try: body = QFN[key](qd, n)
+        if key == 'packhelp':
+            QOUT.append((chat, "🔎 Напиши назву пачки (або її частину) після слова «пачка», напр.: <b>пачка EN 51</b> або <b>/pack DE топ 12</b>", True)); continue
+        try: body = q_pack(qd, n, arg) if key == 'pack' else QFN[key](qd, n)
         except Exception as e:
             import traceback; traceback.print_exc(); log('ERR qa', key, e)
             body = ["⚠️ Не вдалося зібрати відповідь — спробую з наступною перевіркою, або напиши ще раз."]
