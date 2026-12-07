@@ -4,6 +4,8 @@ python3 creos_run.py config_public.json secrets.json [--dry]"""
 import json, sys, os, time, math, io, re, subprocess, urllib.request, urllib.parse, datetime as dt
 from zoneinfo import ZoneInfo
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import creo_tags as CT
 
 CFG = {}
 for a in sys.argv[1:]:
@@ -123,7 +125,8 @@ for o in sorted({x['o'] for x in st['rows']}):
         ms = sum(d['ms'] for d in launches); p = sum(d['p'] for d in launches); rev = sum(d['rev'] for d in launches) * FAC
         if ms < 100: continue
         roi = (rev - ms) / ms * 100; pos = sum(1 for d in launches if d['rev'] * FAC > d['ms'])
-        item = {'th': c['ads'][-1]['th'], 'launches': launches, 'ms': ms, 'p': p, 'roi': roi, 'pos': pos, 'exp': ms / cpa}
+        tg_ = next((t for x in reversed(c['ads']) for t in (CT.parse(x['ad']), CT.parse(x['set'])) if t), None)
+        item = {'th': c['ads'][-1]['th'], 'launches': launches, 'ms': ms, 'p': p, 'roi': roi, 'pos': pos, 'exp': ms / cpa, 'tag': tg_}
         lr = [((d['rev'] * FAC - d['ms']) / d['ms'] * 100 if d['ms'] else 0) for d in launches]
         early = [d for d in launches[:-2]]
         if len(launches) >= 3 and early and sum(d['ms'] for d in early) >= 80:
@@ -143,14 +146,16 @@ def launch_lines(i):
     if len(i['launches']) > 5: out.insert(0, f"   …ще {len(i['launches'])-5} ранніх запусків")
     return out
 
+def tagline(i): return (f"\n🏷 {esc(CT.label(i.get('tag')))}" if i.get('tag') else '')
+
 def caption(o, i, kind):
     if kind == 'burn':
         alt = res[o]['good'][:3]
         repl = ('\n🔄 На заміну — твої стабільні: ' + '; '.join(f"{esc(g['launches'][-1]['set'][:22])} №{esc(','.join(sorted(g['launches'][-1]['ads']))[:6])} ({g['roi']:+.0f}%)" for g in alt)) if alt else ''
-        return '\n'.join([f"📉 <b>Креатив вигорає</b> · {esc(o)}", f"Перші запуски: ROI {i['early_roi']:+.0f}%, останні — у мінусі"] + launch_lines(i) + ['👉 Готуй заміну, не перезапускай цей у нових пачках' + repl])[:1020]
+        return ('\n'.join([f"📉 <b>Креатив вигорає</b> · {esc(o)}{tagline(i)}", f"Перші запуски: ROI {i['early_roi']:+.0f}%, останні — у мінусі"] + launch_lines(i) + ['👉 Готуй заміну, не перезапускай цей у нових пачках' + repl]))[:1020]
     if kind == 'good': head = f"🟢 <b>Стабільний креатив</b> — {len(i['launches'])} запуски, у плюсі {i['pos']}"; tip = '👉 Перезапускай у нових пачках / гео'
     else: head = f"🔴 <b>Креатив не заходить</b> — {len(i['launches'])} запуски"; tip = f"👉 Очікувалось ~{i['exp']:.0f} пок. (CPA ${res[o]['cpa']:.0f}), більше не перезапускай"
-    return '\n'.join([f"{head} · {esc(o)}", f"Разом: {money(i['ms'])} · {i['p']} пок. · ROI з дольотами <b>{i['roi']:+.0f}%</b>"] + launch_lines(i) + [tip])[:1020]
+    return '\n'.join([f"{head} · {esc(o)}{tagline(i)}", f"Разом: {money(i['ms'])} · {i['p']} пок. · ROI з дольотами <b>{i['roi']:+.0f}%</b>"] + launch_lines(i) + [tip])[:1020]
 
 # ---- 4. send (not before 09:30 Kyiv) ----
 _send_at = dt.datetime.now(KYIV).replace(hour=CFG.get('send_at', [9, 30])[0], minute=CFG.get('send_at', [9, 30])[1], second=0)
@@ -200,6 +205,43 @@ for o, r in sorted(res.items(), key=lambda kv: -(len(kv[1]['good']) + len(kv[1][
         for h in HEADS:
             if h not in chats: deliver(h, items, o)
     elif not chats and BUY[o].get('fwd'): deliver(HEADCHAT, items, o)
+# tag analytics (design team naming), for head + creative watchers
+def tag_report():
+    rows = st['rows']; tot = sum(x['ms'] for x in rows) or 1
+    per, agg, tagged = {}, {}, 0
+    for x in rows:
+        t = CT.parse(x['ad']) or CT.parse(x['set'])
+        b = per.setdefault(x['o'], [0, 0]); b[0] += x['ms']
+        if not t: continue
+        b[1] += x['ms']; tagged += x['ms']
+        keys = [('Формат', t['fmt']), ('Хто робив', {'D': 'дизайнер', 'B': 'баєр'}.get(t['maker'], 'не вказано')), ('Шаблон', 'без шаблону' if not t['tpl'] else f"шаблон {t['tpl']}")]
+        keys += [(cat, lab) for cat, labs in t['tags'].items() for lab in labs]
+        for k in keys:
+            a = agg.setdefault(k, [0, 0, 0, 0]); a[0] += x['ms']; a[1] += x['rev'] * FAC; a[2] += x['p']; a[3] += x['r']
+    cov = sorted(per.items(), key=lambda kv: -kv[1][0])[:20]
+    out = [f"🏷 <b>Креативи за тегами</b> · {DAYS} днів, ROI з дольотами",
+           f"Підписано за шифром: <b>{tagged / tot * 100:.0f}%</b> спенду ({money(tagged)} з {money(tot)})",
+           "По баєрах (частка підписаного спенду): " + ', '.join(f"{esc(o)} {b[1] / b[0] * 100:.0f}%" for o, b in cov if b[0] >= 200)]
+    if tagged < CFG.get('tags_min_spend', 2000):
+        out.append(f"\nЗамало підписаних креативів для висновків (потрібно від {money(CFG.get('tags_min_spend', 2000))}). Що більше баєрів підписують пачки й оголошення шифром — то точніший розбір.")
+        return out
+    cats = {}
+    for (cat, lab), a in agg.items():
+        if a[0] >= CFG.get('tags_min_value', 300): cats.setdefault(cat, []).append((lab, a))
+    for cat, L in sorted(cats.items(), key=lambda kv: -sum(a[0] for _, a in kv[1])):
+        if len(L) < 2: continue
+        out.append(f"\n<b>{esc(cat)}</b>")
+        for lab, a in sorted(L, key=lambda z: -((z[1][1] - z[1][0]) / z[1][0])):
+            r_ = (a[1] - a[0]) / a[0] * 100
+            out.append(f"{'🟢' if r_ >= 20 else '🔴' if r_ <= -15 else '⚪️'} {esc(lab)} — {money(a[0])} ({a[0] / tagged * 100:.0f}%) · {a[2]} пок. · ROI <b>{r_:+.0f}%</b>" + (f" · CPA ${a[0] / a[2]:.0f}" if a[2] else ''))
+    out.append("\n<i>Розбір за назвами пачок і оголошень; дрібні помилки в шифрі (дата, _ та -) бот розпізнає. Один креатив має кілька тегів, тож суми по категорії не дорівнюють 100%.</i>")
+    return out
+try:
+    TR = '\n'.join(tag_report())
+    for h in HEADS + CREO_W:
+        if DRY: print('---- TAGS TO', h, '\n' + TR); continue
+        tg('sendMessage', chat_id=h, text=TR[:4000], parse_mode='HTML')
+except Exception as e: print('tag report error', e)
 # team best
 allg = [(o, i) for o, r in res.items() for i in r['good']]
 for h in HEADS + CREO_W:
