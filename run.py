@@ -210,12 +210,18 @@ def set_state(st, mid):
     if old_doc: tg('deleteMessage', chat_id=CFG['head_chat'], message_id=old_doc)
 
 OUT = []   # (chat, text)
+CREO_W = []   # chats of creative watchers (designers' team lead), from the bot server state
+CREO_KINDS = ('⚡', '🚷', '📈', '🧪')
+def copy_creo(name, text):
+    if not text.startswith(CREO_KINDS): return
+    for c in CREO_W: OUT.append((c, f"🎨 <i>для дизайнерів · {esc(name)}</i>\n" + text))
 def buyer_chats(name):
     c = (S.get('chats') or {}).get(name) or BUY.get(name, {}).get('chat')
     if not c: return []
     return [str(x) for x in (c if isinstance(c, list) else [c])]
 
 def send_to_buyer(name, text):
+    copy_creo(name, text)
     chats = buyer_chats(name)
     for c in chats: OUT.append((c, text))
     if name.lower() in NEWB:
@@ -1650,6 +1656,7 @@ if __name__ == '__main__':
         for _i in _ids:
             if str(_i) not in {str(x) for x in _cur}: _cur.append(_i)
     log('bot server alive' if SERVER else 'bot server not running')
+    CREO_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
     if SRV.get('alive') and not SERVER and once(f"srvdown:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
         _t = kyiv(SRV['alive'])
         send_head(f"⚠️ <b>Бот-сервер (Railway) не працює</b>{f' з {_t:%d.%m %H:%M}' if _t else ''}. Кнопки й AI-Андрій тимчасово відповідають раз на годину.\n👉 Найімовірніше, закінчився тариф або кредит Railway — поповни баланс у Railway → Settings → Plans / Billing. Якщо з оплатою все гаразд — напиши мені в Claude, перевірю логи.")

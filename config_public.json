@@ -978,5 +978,11 @@
   "2ca6d0a3-0418-4ecb-90c2-ac733650f5a6": "M1 ?",
   "4be1b03d-2bb1-4307-b56b-6cac2f078a55": "d38 Mirelia"
  },
- "qa_announce": true
+ "qa_announce": true,
+ "watchers": {
+  "matviy_tl_des": {
+   "name": "Matvii",
+   "role": "creo"
+  }
+ }
 }

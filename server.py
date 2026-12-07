@@ -284,19 +284,38 @@ def run_tool(name, inp, n, head):
         traceback.print_exc(); return f"Помилка даних: {e}"
 
 HIST = {}; LAST_COST = {}
+WATCH = {k.lower().lstrip('@'): v for k, v in R.CFG.get('watchers', {}).items()}     # non-buyers: e.g. designers' team lead
+CREO_TOOLS = {'creatives', 'kb_search', 'kb_read', 'web_search'}
+KB_W = json.dumps({'keyboard': [[{'text': '🖼 Креативи команди'}]], 'resize_keyboard': True, 'is_persistent': True}, ensure_ascii=False)
+def watcher_of(chat):
+    return next((u for u, c in (SS.get('watchers') or {}).items() if str(c) == str(chat)), None)
+def welcome_watcher(chat, u):
+    nm = WATCH.get(u, {}).get('name') or u
+    send(chat, f"✅ Привіт, {R.esc(nm)}! Ти підключений як тімлід дизайнерів.\n\n"
+               "Сюди приходитимуть усі алерти по креативах команди:\n"
+               "• щоранку о 9:30 — 🟢 стабільні, 📉 вигорають, 🔴 не заходять (з фото, по кожному баєру) і 🏆 топ-10 креативів команди;\n"
+               "• протягом дня — ⚡ пачки, що зливають (з креативом, який зливає найбільше), 🚷 реджекти, 📈 стрибки CPM (вигорання), 🧪 вердикти нових запусків.\n\n"
+               "💬 Можна питати своїми словами — про механіки, ТЗ, ідеї креативів під правила Meta (відповідає AI-Андрій). Кнопка 🖼 — креативи команди за учора й сьогодні.", KB_W)
+    for h in R.HEADS: send(h, f"✅ <b>{R.esc(nm)}</b> (@{R.esc(u)}) підключився до бота — отримуватиме алерти по креативах")
+
 def to_html(t):
     t = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', t)
     t = re.sub(r'(?m)^#{1,6}\s*(.+)$', r'<b>\1</b>', t)
     t = re.sub(r'&(?!(amp|lt|gt|quot|#\d+);)', '&amp;', t)
     return t
 
-def ask_llm(chat, n, head, text):
+def ask_llm(chat, n, head, text, watcher=None):
     global WEB
-    who = 'хед команди' if chat == HEADC else ('СЕО' if head else f'баєр {n}')
+    who = f'тімлід дизайнерів {watcher}' if watcher else ('хед команди' if chat == HEADC else ('СЕО' if head else f'баєр {n}'))
     ctx = (f"Співрозмовник: {who}" + (" — бачить усю команду; щоб подивитись конкретного баєра, передавай buyer у інструменти даних." if head else f" (імʼя в AIO: {n}; інструменти даних повертають тільки його цифри).")
            + f" Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом." + (" Баєр — новачок у команді, пояснюй простіше." if (n or '').lower() in R.NEWB else ''))
+    if watcher:
+        ctx = (f"Співрозмовник: {who} (не баєр). Допомагай з креативами: механіки, ТЗ, ідеї під правила Meta, аналіз того, які креативи тягнуть і зливають. "
+               "Інструмент creatives показує креативи всієї команди (або конкретного баєра через buyer). Фінансові деталі баєрів (профіт, payout) не розкривай — лише ефективність креативів. "
+               f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
     msgs = [*HIST.get(chat, []), {'role': 'user', 'content': text}]
     tools = TOOLS if WEB else [t for t in TOOLS if t.get('name') != 'web_search']
+    if watcher: tools = [t for t in tools if t.get('name') in CREO_TOOLS]
     resp = None; U = [0, 0, 0, 0]
     for step in range(10):
         try:
@@ -304,7 +323,7 @@ def ask_llm(chat, n, head, text):
                                           system=[{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral'}}, {'type': 'text', 'text': ctx}])
         except anthropic.BadRequestError as e:
             if 'web_search' in str(e) and WEB:
-                WEB = False; tools = [t for t in TOOLS if t.get('name') != 'web_search']; continue
+                WEB = False; tools = [t for t in tools if t.get('name') != 'web_search']; continue
             raise
         u = resp.usage; U[0] += u.input_tokens; U[1] += getattr(u, 'cache_read_input_tokens', 0) or 0; U[2] += getattr(u, 'cache_creation_input_tokens', 0) or 0; U[3] += u.output_tokens
         msgs.append({'role': 'assistant', 'content': [b.model_dump(exclude_none=True) for b in resp.content]})
@@ -312,7 +331,8 @@ def ask_llm(chat, n, head, text):
             res = []
             for b in resp.content:
                 if b.type == 'tool_use':
-                    out = run_tool(b.name, b.input or {}, n, head)
+                    out = run_tool(b.name, b.input or {}, n, head) if (not watcher or b.name in CREO_TOOLS) else "Недоступно."
+
                     log('tool', b.name, json.dumps(b.input, ensure_ascii=False)[:120], len(out))
                     res.append({'type': 'tool_result', 'tool_use_id': b.id, 'content': out[:14000]})
             msgs.append({'role': 'user', 'content': res}); continue
@@ -329,6 +349,11 @@ def ask_llm(chat, n, head, text):
 # ---------------- message handling ----------------
 def on_start(chat, fr, n):
     full = ' '.join(x for x in [fr.get('first_name'), fr.get('last_name')] if x)
+    u = (fr.get('username') or '').lower()
+    if not n and u in WATCH:
+        with SS_LOCK:
+            SS.setdefault('watchers', {})[u] = int(chat); SS['unmatched'].pop(chat, None); DIRTY[0] = True
+        return welcome_watcher(chat, u)
     if n:
         return send(chat, f"✅ Привіт, {R.esc(n)}! Сюди приходять алерти по твоїх кампаніях в AIO.\n\n" + MENU_SRV, R.KB)
     m = R.match_buyer(fr.get('username'), full)
@@ -350,6 +375,9 @@ def resolve_unmatched():
         mm = re.match(r'@(\S+)\s+«(.*)»', desc or '')
         if not mm: continue
         u, full = mm.group(1), mm.group(2)
+        if u.lower() in WATCH:
+            SS.setdefault('watchers', {})[u.lower()] = int(chat); SS['unmatched'].pop(chat, None); DIRTY[0] = True
+            out.append((chat, None, u.lower(), full)); continue
         n = R.match_buyer(None if u == '—' else u, full)
         if n:
             SS['chats'].setdefault(n, []).append(int(chat)); SS['unmatched'].pop(chat, None); DIRTY[0] = True
@@ -364,6 +392,8 @@ def handle(m):
     if not text: return
     if time.time() - m.get('date', 0) > 3 * 3600: return          # stale backlog
     n = None if head else who_map().get(chat)
+    w = None if head or n else watcher_of(chat)
+    if w: return handle_watcher(chat, w, text)
     if not head and (n is None or n not in R.BUY):
         if n is None: return on_start(chat, fr, None)
         return send(chat, "Твій акаунт зараз не відстежується. Звернись до хеда.")
@@ -392,6 +422,28 @@ def handle(m):
     left = lim - day[chat]
     send(chat, to_html(ans) + (f"\n\n<i>залишилось питань на сьогодні: {left}</i>" if left <= 5 else ''), R.KB)
 
+def handle_watcher(chat, w, text):
+    if text.split('@')[0] == '/start': return welcome_watcher(chat, w)
+    direct_ = text == '🖼 Креативи команди' or text.split('@')[0] == '/creos'
+    with SS_LOCK:
+        SS['qlog'].append({'d': str(R.TODAY), 'h': R.LNOW.hour, 'n': 'W:' + w, 'q': 'creos' if direct_ else 'llm', **({} if direct_ else {'t': text[:200]})}); DIRTY[0] = True
+    if direct_:
+        with Typing(chat):
+            qd = CACHE.get(); body = R.q_creos(qd, None)
+        return send(chat, '\n'.join(body) + stamp(qd), KB_W)
+    day = SS['cnt'].setdefault(str(R.TODAY), {})
+    if day.get(chat, 0) >= LIMIT_BUYER:
+        return send(chat, f"На сьогодні ліміт {LIMIT_BUYER} питань вичерпано 🙏 Завтра оновиться.", KB_W)
+    with SS_LOCK: day[chat] = day.get(chat, 0) + 1
+    with Typing(chat):
+        try:
+            CACHE.get(); ans = ask_llm(chat, None, True, text, watcher=WATCH.get(w, {}).get('name') or w)
+        except Exception:
+            traceback.print_exc()
+            with SS_LOCK: day[chat] -= 1
+            return send(chat, "⚠️ Зараз не вийшло відповісти. Спробуй за кілька хвилин.", KB_W)
+    send(chat, to_html(ans), KB_W)
+
 def worker(m):
     try: handle(m)
     except Exception: traceback.print_exc()
@@ -415,6 +467,7 @@ def main():
     save_srv()                                              # heartbeat: the hourly run stops reading updates
     threading.Thread(target=saver, daemon=True).start()
     for chat, n, u, full in WELCOME_LATER:
+        if n is None: welcome_watcher(chat, u); continue
         send(chat, f"✅ Привіт, {R.esc(n)}! Знайшов тебе — тепер сюди приходять алерти по твоїх кампаніях в AIO.\n\n" + MENU_SRV, R.KB)
         for h in R.HEADS: send(h, f"✅ <b>{R.esc(n)}</b> підключився до бота (@{R.esc(u)}, «{R.esc(full)}»)")
     try: CACHE.get()

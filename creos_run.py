@@ -159,13 +159,21 @@ if not DRY and 0 < _wait < 3600:
     time.sleep(min(_wait, 140))
     if (_send_at - dt.datetime.now(KYIV)).total_seconds() > 0: print('CONTINUE (waiting for 09:30)'); sys.exit(0)
 
-state_chats = {}
+state_chats = {}; CREO_W = []
 try:
     pm = (tg('getChat', chat_id=HEADCHAT).get('result') or {}).get('pinned_message') or {}
     t = pm.get('text') or ''
     if 'MAS2:' in t:
         ptr = json.loads(t.split('MAS2:', 1)[1]); fp = tg('getFile', file_id=ptr['fid'])['result']['file_path']
         state_chats = json.loads(http(f"https://api.telegram.org/file/bot{CFG['tg_token']}/{fp}")).get('chats', {})
+        if ptr.get('srv'):          # bot server state: chats discovered by the server + creative watchers
+            fp2 = tg('getFile', file_id=ptr['srv']['fid'])['result']['file_path']
+            srv = json.loads(http(f"https://api.telegram.org/file/bot{CFG['tg_token']}/{fp2}"))
+            for n_, ids in (srv.get('chats') or {}).items():
+                cur = state_chats.setdefault(n_, [])
+                if not isinstance(cur, list): cur = state_chats[n_] = [cur]
+                cur += [i for i in ids if str(i) not in {str(x) for x in cur}]
+            CREO_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
 except Exception as e: print('state read', e)
 
 def deliver(chat, items_kinds, o):
@@ -186,19 +194,21 @@ for o, r in sorted(res.items(), key=lambda kv: -(len(kv[1]['good']) + len(kv[1][
     summary.append(('👶 ' if o.lower() in NEWB else '') + f"<b>{esc(o)}</b>: креативів {r['n']}, перезапускались {r['relaunched']} · 🟢 {len(r['good'])} · 📉 {len(r.get('burn', []))} · 🔴 {len(r['bad'])} · превʼю {r['cover']}" + ('' if chats else ' · ⚪️'))
     if not items: continue
     for ch in chats: deliver(ch, items, o)
+    for ch in CREO_W:
+        if ch not in chats: deliver(ch, items, o)
     if o.lower() in NEWB:
         for h in HEADS:
             if h not in chats: deliver(h, items, o)
     elif not chats and BUY[o].get('fwd'): deliver(HEADCHAT, items, o)
 # team best
 allg = [(o, i) for o, r in res.items() for i in r['good']]
-for h in HEADS:
+for h in HEADS + CREO_W:
     if DRY: print('---- TO', h, '\n' + '\n'.join(summary)); continue
     tg('sendMessage', chat_id=h, text='\n'.join(summary), parse_mode='HTML')
 top = sorted(allg, key=lambda x: -x[1]['roi'] * min(x[1]['p'], 20))[:CFG.get('creo_top_team', 10)]
 if top:
     msg = '🏆 <b>Топ-10 креативів команди</b> (стабільні за перезапусками, з дольотами)\n' + '\n'.join(f"{k+1}. <b>{esc(o)}</b> — {len(i['launches'])} запуски · {money(i['ms'])} · {i['p']} пок. · ROI {i['roi']:+.0f}%" for k, (o, i) in enumerate(top))
-    for h in HEADS:
+    for h in HEADS + CREO_W:
         if DRY: print('---- TO', h, msg); continue
         tg('sendMessage', chat_id=h, text=msg, parse_mode='HTML')
         for k, (o, i) in enumerate(top):
