@@ -43,22 +43,18 @@ def save_srv():
         data = json.dumps(SS, ensure_ascii=False, separators=(',', ':'))
     fn = '/tmp/aio_srv_state.json'
     open(fn, 'w').write(data)
-    r = subprocess.run(['curl', '-sS', '-m', '60', f"https://api.telegram.org/bot{R.CFG['tg_token']}/sendDocument", '-F', f'chat_id={HEADC}',
-                        '-F', f'document=@{fn};filename=aio_bot_state.json', '--form-string', 'caption=🤖 службовий файл бота (оновлюється сам)',
-                        '-F', 'disable_notification=true'], capture_output=True)
-    try: d = json.loads(r.stdout or b'{}')
-    except Exception: d = {}
-    if not d.get('ok'): log('srv save failed', r.stdout[:200]); return
-    new = {'fid': d['result']['document']['file_id'], 'doc': d['result']['message_id']}
     cur, pmid = R.pinned_ptr()
-    if not pmid or 'fid' not in cur:
-        log('no pinned state yet'); R.tg('deleteMessage', chat_id=HEADC, message_id=new['doc']); return
+    if not pmid or 'fid' not in cur: log('no pinned state yet'); return
+    old = (cur.get('srv') or {}).get('doc') or (SS['docs'][-1] if SS.get('docs') else None)
+    new = R.put_doc(fn, 'aio_bot_state.json', '🤖 службовий файл бота (оновлюється сам)', old)
+    if not new: log('srv save failed'); return
+    cur, pmid = R.pinned_ptr()                     # re-read right before the edit (the hourly run may have just changed it)
     cur['srv'] = new
     R.tg('editMessageText', chat_id=HEADC, message_id=pmid, text=R.HEAD + R.TAG2 + json.dumps(cur))
     with SS_LOCK:
-        SS['docs'].append(new['doc'])
-        while len(SS['docs']) > 3:                     # keep 3 generations (the hourly run may race on the pointer)
-            R.tg('deleteMessage', chat_id=HEADC, message_id=SS['docs'].pop(0))
+        for d_ in SS.get('docs', []):              # clean up copies left by the previous version
+            if d_ != new['doc']: R.tg('deleteMessage', chat_id=HEADC, message_id=d_)
+        SS['docs'] = [new['doc']]
         DIRTY[0] = False
 
 # ---------------- AIO data cache ----------------
@@ -110,7 +106,7 @@ def send(chat, text, kb=None):
         mk = kb if i == len(parts) - 1 else None
         r = R.tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
         if not r.get('ok') and r.get('error_code') == 403:
-            with SS_LOCK: SS.setdefault('blocked', {})[str(chat)] = str(R.TODAY); DIRTY[0] = True
+            with SS_LOCK: SS.setdefault('blocked', {})[str(chat)] = str(R.TODAY); DIRTY[0] = 'now'
             return
         if not r.get('ok'):
             R.tg('sendMessage', chat_id=chat, text=html.unescape(re.sub(r'<[^>]+>', '', p)), disable_web_page_preview='true', reply_markup=mk)
@@ -355,14 +351,14 @@ def on_start(chat, fr, n):
     u = (fr.get('username') or '').lower()
     if not n and u in WATCH:
         with SS_LOCK:
-            SS.setdefault('watchers', {})[u] = int(chat); SS['unmatched'].pop(chat, None); DIRTY[0] = True
+            SS.setdefault('watchers', {})[u] = int(chat); SS['unmatched'].pop(chat, None); DIRTY[0] = 'now'
         return welcome_watcher(chat, u)
     if n:
         return send(chat, f"✅ Привіт, {R.esc(n)}! Сюди приходять алерти по твоїх кампаніях в AIO.\n\n" + MENU_SRV, R.KB)
     m = R.match_buyer(fr.get('username'), full)
     if m:
         with SS_LOCK:
-            SS['chats'].setdefault(m, []).append(int(chat)); SS['unmatched'].pop(chat, None); DIRTY[0] = True
+            SS['chats'].setdefault(m, []).append(int(chat)); SS['unmatched'].pop(chat, None); DIRTY[0] = 'now'
         for h in R.HEADS: send(h, f"✅ <b>{R.esc(m)}</b> підключився до бота (@{R.esc(fr.get('username') or '—')}, «{R.esc(full)}»)")
         return on_start(chat, fr, m)
     if chat not in SS['unmatched']:
@@ -455,7 +451,7 @@ def saver():
     last = 0
     while True:
         time.sleep(30)
-        if DIRTY[0] or time.time() - last > 600:
+        if DIRTY[0] == 'now' or time.time() - last > 900:
             try: save_srv(); last = time.time()
             except Exception: traceback.print_exc()
 

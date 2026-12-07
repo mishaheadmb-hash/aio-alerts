@@ -184,18 +184,34 @@ def srv_alive(st2):
     try: return (NOW - dt.datetime.fromisoformat(st2['alive'])).total_seconds() < 1200
     except Exception: return False
 
+def put_doc(fn, name, caption, old_doc=None):
+    """upload a state file into the head chat: replace the old message's document in place (no new message, no
+    notification); send a new message only when there is nothing to edit. Returns {'fid','doc'} or None."""
+    import subprocess
+    if old_doc:
+        r = subprocess.run(['curl', '-sS', '-m', '60', f"https://api.telegram.org/bot{CFG['tg_token']}/editMessageMedia", '-F', f"chat_id={CFG['head_chat']}",
+                            '-F', f"message_id={old_doc}", '--form-string', 'media=' + json.dumps({'type': 'document', 'media': 'attach://f', 'caption': caption}),
+                            '-F', f'f=@{fn};filename={name}'], capture_output=True)
+        try: d = json.loads(r.stdout or b'{}')
+        except Exception: d = {}
+        if d.get('ok'): return {'fid': d['result']['document']['file_id'], 'doc': old_doc}
+        log('edit doc failed', (r.stdout or b'')[:160])
+    r = subprocess.run(['curl', '-sS', '-m', '60', f"https://api.telegram.org/bot{CFG['tg_token']}/sendDocument", '-F', f"chat_id={CFG['head_chat']}",
+                        '-F', f'document=@{fn};filename={name}', '--form-string', f'caption={caption}', '-F', 'disable_notification=true'], capture_output=True)
+    try: d = json.loads(r.stdout or b'{}')
+    except Exception: d = {}
+    if not d.get('ok'): log('doc upload failed', (r.stdout or b'')[:160]); return None
+    if old_doc: tg('deleteMessage', chat_id=CFG['head_chat'], message_id=old_doc)
+    return {'fid': d['result']['document']['file_id'], 'doc': d['result']['message_id']}
+
 def set_state(st, mid):
-    import subprocess, tempfile, os
+    import tempfile, os
     old_doc = st.pop('_doc', None)
     s = json.dumps(st, ensure_ascii=False, separators=(',', ':'))
     if DRY: log('STATE', len(s), s[:400]); return
     fn = os.path.join(tempfile.gettempdir(), 'aio_state.json'); open(fn, 'w').write(s)
-    r = subprocess.run(['curl', '-sS', '-m', '60', f"https://api.telegram.org/bot{CFG['tg_token']}/sendDocument", '-F', f"chat_id={CFG['head_chat']}",
-                        '-F', f'document=@{fn};filename=aio_state.json', '--form-string', 'caption=🧠 службовий файл памʼяті алертингу (оновлюється щогодини)',
-                        '-F', 'disable_notification=true'], capture_output=True)
-    d = json.loads(r.stdout or b'{}')
-    if not d.get('ok'): log('STATE SAVE FAILED', r.stdout[:200]); return
-    pd = {'fid': d['result']['document']['file_id'], 'doc': d['result']['message_id']}
+    pd = put_doc(fn, 'aio_state.json', '🧠 службовий файл памʼяті алертингу (оновлюється сам)', old_doc)
+    if not pd: log('STATE SAVE FAILED'); return
     cur, _m = pinned_ptr()
     if cur.get('srv'): pd['srv'] = cur['srv']          # keep the bot server's pointer
     ptr = json.dumps(pd)
@@ -207,7 +223,6 @@ def set_state(st, mid):
     if not ok:
         m = tg('sendMessage', chat_id=CFG['head_chat'], text=txt, disable_notification='true')
         if m.get('ok'): tg('pinChatMessage', chat_id=CFG['head_chat'], message_id=m['result']['message_id'], disable_notification='true')
-    if old_doc: tg('deleteMessage', chat_id=CFG['head_chat'], message_id=old_doc)
 
 OUT = []   # (chat, text)
 CREO_W = []   # chats of creative watchers (designers' team lead), from the bot server state
