@@ -1038,7 +1038,7 @@ MENU_ROWS = [['📊 Моя статистика', '📉 Чому я в міну�
              ['📍 Плейсменти', '🔎 Пачка за назвою'], ['🏦 Мої кабінети']]
 QCMD = {'stat': 'stat', 'minus': 'minus', 'offers': 'offers', 'geo': 'geo', 'creos': 'creos', 'now': 'now', 'launch': 'launch',
         'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start', 'vs': 'vs', 'scale': 'scale',
-        'place': 'place', 'pack': 'pack'}
+        'place': 'place', 'pack': 'pack', 'combo': 'combo'}
 QKW = [('be', ['беззбит', 'безубыт', 'безбит', 'ціна рег', 'вартість рег', 'cpl']), ('place', ['плейсмент', 'placement', 'reels', 'рілс', 'рилс', 'stories', 'сторіс', 'audience network', 'marketplace']),
        ('scale', ['влити', 'влить', 'масштаб', 'бюджет']), ('vs', ['порівн', 'сравн', 'кращ', 'лучш']),
        ('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
@@ -1048,7 +1048,7 @@ QKW = [('be', ['беззбит', 'безубыт', 'безбит', 'ціна р�
 QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мінусі'), ('offers', 'Топ офери'), ('geo', 'Топ гео'), ('creos', 'Мої креативи'),
          ('now', 'Що зливає зараз'), ('launch', 'Що запустити / вимкнути'), ('be', 'Беззбиткова CPL по гео'),
          ('vs', 'Порівняй з кращим на моїх звʼязках'), ('scale', 'Скільки ще влити'), ('place', 'Плейсменти'),
-         ('pack', 'Пачка за назвою: /pack EN 51'), ('accs', 'Мої кабінети'), ('menu', 'Меню')]
+         ('pack', 'Пачка за назвою: /pack EN 51'), ('combo', 'Країна × офер: /combo US golove'), ('accs', 'Мої кабінети'), ('menu', 'Меню')]
 QOUT = []   # (chat, text, with_keyboard)
 # inline menu under the message (no keyboard panel that covers the chat); buttons send callback 'q:<key>'
 KB = json.dumps({'inline_keyboard': [[{'text': t, 'callback_data': 'q:' + QBTN[t]} for t in r] for r in MENU_ROWS]}, ensure_ascii=False)
@@ -1103,7 +1103,7 @@ def parse_q(text, head):
     if t.startswith('/'):
         parts = t[1:].split(None, 1); cmd = parts[0].split('@')[0].lower()
         if cmd in QCMD:
-            if (head or QCMD[cmd] == 'be') and len(parts) > 1: arg = parts[1].strip()
+            if (head or QCMD[cmd] in ('be', 'combo')) and len(parts) > 1: arg = parts[1].strip()
             return QCMD[cmd], arg
     low = t.lower()
     if head:
@@ -1487,6 +1487,50 @@ def q_be(qd, n, arg=None, head=False):
         other = sorted([(roi(t[3], t[0]), k, t) for k, t in team.items() if k not in mine and t[1] >= 60 and t[2] >= 5 and t[0] >= 500], reverse=True)[:4]
         if other: out += ["\n<b>Інші офери під цей фільтр у команди</b>"] + [f"• {esc(g)} · {esc(o)} — до ${t[3]/t[1]:.2f} за регу · ROI команди {pct(r)}" for r, (g, o), t in other]
     out.append("\n<i>Інший фільтр: «беззбиткова DE AI», «беззбиткова US класика», «беззбиткова candy», «беззбиткова усі».</i>")
+    return out
+
+def q_combo(qd, n, arg=None, head=False):
+    """country × offer in detail: as in AIO (event time, last 7 days), cohort fact / forecast (clicks D-7…D-1), break-even CPL (D-10…D-4)"""
+    buyer, geo, dr, osub = parse_filters(arg or '', head)
+    if head and buyer: n = buyer
+    if not (geo or dr or osub):
+        return ["🔎 Вкажи країну і/або офер, напр.: <b>/combo US golove</b>, <b>/combo DE candy</b>, <b>/combo FR AI</b>."]
+    A, C, D = qd.cohort(); EC = qd.event_combo(); B10 = qd.be10()
+    ok = lambda g, o: g != '?' and o != '?' and geo_match(g, geo) and (not dr or vert_of(o) == dr) and (not osub or any(w in o.lower() for w in osub))
+    def sumk(src, w, who=None):
+        out = {}
+        for (b, g, o), x in src.items():
+            if not ok(g, o) or (who and b != who): continue
+            t = out.setdefault((g, o), [0] * w)
+            for i in range(w): t[i] += x[i]
+        return out
+    eT, cT, bT = sumk(EC, 4), sumk(A, 5), sumk(B10, 4)
+    eM, cM, bM = (sumk(EC, 4, n), sumk(A, 5, n), sumk(B10, 4, n)) if n else ({}, {}, {})
+    keys = sorted([k for k in eT if eT[k][0] >= 50], key=lambda k: -eT[k][0])[:10]
+    flt = ' · '.join(x for x in [geo, dr, (' '.join(osub) if osub else None)] if x)
+    out = [f"🔎 <b>Країна × офер · {esc(flt)}</b>" + (f" · {esc(n)}" if n else ''),
+           "<i>як в AIO — останні 7 днів за часом події; факт / прогноз — кліки D-7…D-1 (без / з майбутніми дольотами); беззбиткова CPL — кліки D-10…D-4</i>"]
+    if not keys: return out + ["Немає даних за цим фільтром за 7 днів."]
+    def block(lab, e, c, b):
+        L = []
+        if e and e[0] >= 1:
+            L.append(f"{lab} як в AIO: {money(e[0])} · {e[1]} рег · {e[2]} пок. · ROI <b>{pct(roi(e[3], e[0]))}</b> · профіт {money(e[3] - e[0])} · CPL ${e[0]/max(e[1],1):.2f}"
+                     + (f" · approve {e[2]/e[1]*100:.1f}%" if e[1] and e[2] <= e[1] else ''))
+        if c and c[0] >= 1:
+            L.append(f"   когорта: факт {pct(roi(c[4], c[0]))} / прогноз {pct(roi(c[3], c[0]))} · CPL ${c[0]/max(c[1],1):.2f}" + (f" · approve {c[2]/c[1]*100:.1f}%" if c[1] else ''))
+        if b and b[1] >= 30:
+            L.append(f"   беззбиткова CPL ${b[3]/b[1]:.2f} · фактична ${b[0]/b[1]:.2f} {'✅' if b[0] <= b[3] else '❌'}")
+        return L
+    for k in keys:
+        g, o = k
+        out.append(f"\n<b>{esc(g)} · {esc(o)}</b> <i>({VSHORT.get(vert_of(o), '?')})</i>")
+        if n:
+            mine = block('👤 ти', eM.get(k), cM.get(k), bM.get(k))
+            out += mine or ['👤 у тебе на цій звʼязці витрат немає']
+        out += block('👥 команда', eT.get(k), cT.get(k), bT.get(k))
+        if head and not n:
+            per = sorted([(x[0], b, x) for (b, g2, o2), x in EC.items() if (g2, o2) == k and x[0] >= 100], reverse=True)[:6]
+            if per: out.append('   хто ллє: ' + ', '.join(f"{esc(b)} {money(x[0])} ({pct(roi(x[3], x[0]))})" for _, b, x in per))
     return out
 
 def q_rank(qd, n):

@@ -143,7 +143,7 @@ def is_direct(text):
 def direct(chat, n, head, text):
     key, arg = R.parse_q(text, head)
     if key == 'pack' and not arg: key = 'packhelp'
-    if head and arg and key not in ('pack', 'be'):
+    if head and arg and key not in ('pack', 'be', 'combo'):
         b = next((x for x in R.BUY if x.lower() == arg.lower().lstrip('@')), None)
         if not b: return send(chat, f"Не знайшов баєра «{R.esc(arg)}».", R.KB_SMALL)
         n = b
@@ -154,7 +154,7 @@ def direct(chat, n, head, text):
     with Typing(chat):
         qd = CACHE.get()
         try:
-            body = R.q_pack(qd, n, arg) if key == 'pack' else R.q_be(qd, n, arg, head) if key == 'be' else R.QFN[key](qd, n)
+            body = R.q_pack(qd, n, arg) if key == 'pack' else R.q_be(qd, n, arg, head) if key == 'be' else R.q_combo(qd, n, arg, head) if key == 'combo' else R.QFN[key](qd, n)
         except Exception:
             traceback.print_exc(); body = ["⚠️ Не вдалося зібрати відповідь, спробуй ще раз за хвилину."]
     kb = R.KB_SMALL
@@ -215,6 +215,7 @@ SYSTEM = f"""Ти — AI-копія Андрія (Andrii Shushkovskyi), Head of 
 - Співрозмовник — баєр нашої dating-команди (або хед/СЕО). Його цифри з трекера AIO — через інструменти даних (my_stats, why_minus, breakeven_cpl тощо). Якщо питання про його кампанії, гео, офери, креативи, бюджети — СПЕРШУ виклич потрібний інструмент даних і спирайся на реальні цифри; ніколи не вигадуй цифри. Поєднуй цифри з порадою Андрія.
 - Терміни команди: «факт» — дохід лише з кліків періоду; «з дольотами» — за часом події, як в AIO; «прогноз» — факт + очікувані доліти до 30 днів. Беззбиткова CPL — окрема для кожного офера × гео; якщо баєр питає беззбиткову без гео/напрямку і в нього кілька звʼязок — уточни або покажи основні.
 - Баєр бачить тільки свої дані. Хед і СЕО бачать усю команду (у інструментів є параметр buyer). Не розкривай баєру імена й цифри інших баєрів.
+- Будь-яке питання про конкретну країну й/або офер (спенд, ROI, CPL на US × Golove тощо) — виклич geo_offer_stats: він дає точний зріз країна × офер. Не вигадуй і не оцінюй «десь між» — бери цифри з інструменту. Гео — реальна країна візиту (US, CA, AU окремо, без пулів ENG).
 - Payout/ставки показувати можна.
 - Формат відповіді — Telegram HTML: лише теги <b>, <i>, <u>, <code>; без Markdown (**, ##), без таблиць і заголовків. Символи < > & у тексті пиши як &lt; &gt; &amp;. Довжина — як у скілі (чат, коротко; до ~1500 символів, технічне — до ~2500).
 - Мова відповіді — мова питання (українська/російська/англійська).
@@ -243,6 +244,8 @@ TOOLS = [
     T('top_offers', 'Топ офери баєра і команди за 7 днів як в AIO (за часом події, сортування за профітом) + факт когорти; окремо по напрямках.'),
     T('top_geo', 'Топ країн баєра і команди за 7 днів як в AIO (за часом події, сортування за профітом) + факт когорти + найкращі звʼязки країна × офер.'),
     T('breakeven_cpl', 'Беззбиткова ціна реєстрації по кожному оферу (кліки D-10…D-4, з дольотами) + сьогоднішня CPL. filter: гео і/або напрямок і/або частина назви офера, напр. "DE AI", "US класика", "candy", "усі".',
+      {'filter': {'type': 'string'}}, ['filter']),
+    T('geo_offer_stats', 'Детально країна × офер (окремо по кожній країні й оферу, не пулом): як в AIO за 7 днів (спенд, реги, покупки, ROI, профіт, CPL, approve), когорта факт/прогноз, беззбиткова CPL; для баєра — його цифри й команди; для хеда — хто ллє. filter: країна і/або офер і/або напрямок, напр. "US golove", "DE candy", "FR AI", "ENG lovescape".',
       {'filter': {'type': 'string'}}, ['filter']),
     T('creatives', 'Креативи баєра за учора й сьогодні: що тягне, що зливає (факт).'),
     T('packs_today', 'Пачки (ad sets) баєра сьогодні: спенд, реги, CPL проти беззбиткової, покупки, ROI факт.'),
@@ -279,7 +282,7 @@ def run_tool(name, inp, n, head):
          'creatives': lambda: R.q_creos(qd, n), 'packs_today': lambda: R.q_now(qd, n), 'what_to_launch': lambda: R.q_launch(qd, n),
          'compare_with_best': lambda: R.q_vs(qd, n) if n else ["Вкажи buyer."], 'how_much_to_scale': lambda: R.q_scale(qd, n),
          'placements': lambda: R.q_place(qd, n), 'find_pack': lambda: R.q_pack(qd, n, inp.get('name') or ''),
-         'ad_accounts': lambda: R.q_accs(qd, n), 'team_ranking': lambda: R.q_rank(qd, None)}.get(name)
+         'ad_accounts': lambda: R.q_accs(qd, n), 'geo_offer_stats': lambda: R.q_combo(qd, n, inp.get('filter') or '', head), 'team_ranking': lambda: R.q_rank(qd, None)}.get(name)
     if not f: return "Невідомий інструмент."
     try: return plain(f()) + f"\n(дані станом на {qd.at:%H:%M})"
     except Exception as e:
