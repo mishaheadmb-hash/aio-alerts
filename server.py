@@ -102,8 +102,11 @@ def send(chat, text, kb=None):
         if len(cur) + len(line) > 3900: parts.append(cur); cur = ''
         cur += ('\n' if cur else '') + line
     parts.append(cur)
+    rm = SS.setdefault('kbrm', [])
     for i, p in enumerate(parts):
         mk = kb if i == len(parts) - 1 else None
+        if str(chat) not in rm and i == len(parts) - 1 and (mk is None or mk == R.KB_SMALL):
+            mk = R.KB_RM; rm.append(str(chat))
         r = R.tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
         if not r.get('ok') and r.get('error_code') == 403:
             with SS_LOCK: SS.setdefault('blocked', {})[str(chat)] = str(R.TODAY); DIRTY[0] = 'now'
@@ -142,19 +145,19 @@ def direct(chat, n, head, text):
     if key == 'pack' and not arg: key = 'packhelp'
     if head and arg and key not in ('pack', 'be'):
         b = next((x for x in R.BUY if x.lower() == arg.lower().lstrip('@')), None)
-        if not b: return send(chat, f"Не знайшов баєра «{R.esc(arg)}».", R.KB)
+        if not b: return send(chat, f"Не знайшов баєра «{R.esc(arg)}».", R.KB_SMALL)
         n = b
     if key == 'rank' and not head: key = 'menu'
     if key in ('menu', 'unknown', 'start', None): return send(chat, MENU_SRV, R.KB)
     if key == 'packhelp':
-        return send(chat, "🔎 Напиши назву пачки (або її частину) після слова «пачка», напр.: <b>пачка EN 51</b>", R.KB)
+        return send(chat, "🔎 Напиши назву пачки (або її частину) після слова «пачка», напр.: <b>пачка EN 51</b>", R.KB_SMALL)
     with Typing(chat):
         qd = CACHE.get()
         try:
             body = R.q_pack(qd, n, arg) if key == 'pack' else R.q_be(qd, n, arg, head) if key == 'be' else R.QFN[key](qd, n)
         except Exception:
             traceback.print_exc(); body = ["⚠️ Не вдалося зібрати відповідь, спробуй ще раз за хвилину."]
-    kb = R.KB
+    kb = R.KB_SMALL
     if isinstance(body, tuple): _, kb, body = body
     send(chat, '\n'.join(body) + stamp(qd), kb)
 
@@ -285,7 +288,7 @@ def run_tool(name, inp, n, head):
 HIST = {}; LAST_COST = {}
 WATCH = {k.lower().lstrip('@'): v for k, v in R.CFG.get('watchers', {}).items()}     # non-buyers: e.g. designers' team lead
 CREO_TOOLS = {'creatives', 'kb_search', 'kb_read', 'web_search'}
-KB_W = json.dumps({'keyboard': [[{'text': '🖼 Креативи команди'}]], 'resize_keyboard': True, 'is_persistent': True}, ensure_ascii=False)
+KB_W = json.dumps({'inline_keyboard': [[{'text': '🖼 Креативи команди', 'callback_data': 'w:creos'}]]}, ensure_ascii=False)
 def watcher_of(chat):
     return next((u for u, c in (SS.get('watchers') or {}).items() if str(c) == str(chat)), None)
 def welcome_watcher(chat, u):
@@ -405,7 +408,7 @@ def handle(m):
     day = SS['cnt'].setdefault(str(R.TODAY), {})
     lim = LIMIT_HEAD if head else LIMIT_BUYER
     if day.get(chat, 0) >= lim:
-        send(chat, f"На сьогодні ліміт {lim} питань своїми словами вичерпано 🙏 Кнопки меню працюють без обмежень, а завтра ліміт оновиться.", R.KB)
+        send(chat, f"На сьогодні ліміт {lim} питань своїми словами вичерпано 🙏 Кнопки меню працюють без обмежень, а завтра ліміт оновиться.", R.KB_SMALL)
         return
     with SS_LOCK: day[chat] = day.get(chat, 0) + 1
     with Typing(chat):
@@ -415,11 +418,11 @@ def handle(m):
         except Exception as e:
             traceback.print_exc()
             with SS_LOCK: day[chat] -= 1
-            return send(chat, "⚠️ Зараз не вийшло відповісти (сервіс AI недоступний). Спробуй за кілька хвилин або скористайся кнопками.", R.KB)
+            return send(chat, "⚠️ Зараз не вийшло відповісти (сервіс AI недоступний). Спробуй за кілька хвилин або скористайся кнопками.", R.KB_SMALL)
     with SS_LOCK:
         if SS['qlog'] and SS['qlog'][-1].get('q') == 'llm': SS['qlog'][-1]['c'] = LAST_COST.get(chat)
     left = lim - day[chat]
-    send(chat, to_html(ans) + (f"\n\n<i>залишилось питань на сьогодні: {left}</i>" if left <= 5 else ''), R.KB)
+    send(chat, to_html(ans) + (f"\n\n<i>залишилось питань на сьогодні: {left}</i>" if left <= 5 else ''), R.KB_SMALL)
 
 def handle_watcher(chat, w, text):
     if text.split('@')[0] == '/start': return welcome_watcher(chat, w)
@@ -476,10 +479,14 @@ def main():
     while True:
         try:
             R.refresh_time()
-            r = R.tg('getUpdates', offset=off, timeout=25, allowed_updates=json.dumps(['message']))
+            r = R.tg('getUpdates', offset=off, timeout=25, allowed_updates=json.dumps(['message', 'callback_query']))
             for u in r.get('result') or []:
                 off = u['update_id'] + 1
-                if u.get('message'): threading.Thread(target=worker, args=(u['message'],), daemon=True).start()
+                m = u.get('message')
+                if u.get('callback_query'):
+                    cq = u['callback_query']; R.tg('answerCallbackQuery', callback_query_id=cq['id'])
+                    m = {'chat': (cq.get('message') or {}).get('chat') or {}, 'from': cq.get('from') or {}, 'date': int(time.time()), 'text': R.cb_text(cq.get('data'))}
+                if m: threading.Thread(target=worker, args=(m,), daemon=True).start()
             if not r.get('ok'): time.sleep(5)
         except Exception:
             traceback.print_exc(); time.sleep(5)

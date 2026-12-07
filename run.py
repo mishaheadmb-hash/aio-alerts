@@ -288,7 +288,10 @@ def flush():
             cur += ('\n' if cur else '') + line
         parts.append(cur)
         for p in parts:
-            r = tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true')
+            rm = S.setdefault('kbrm', [])
+            mk = None
+            if str(chat) not in rm: mk = KB_RM; rm.append(str(chat))
+            r = tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
             if not r.get('ok') and r.get('error_code') == 403: note_blocked(chat, r); break
             if not r.get('ok'):
                 tg('sendMessage', chat_id=chat, text=re.sub(r'<[^>]+>', '', p), disable_web_page_preview='true')
@@ -1036,8 +1039,20 @@ QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мі
          ('vs', 'Порівняй з кращим на моїх звʼязках'), ('scale', 'Скільки ще влити'), ('place', 'Плейсменти'),
          ('pack', 'Пачка за назвою: /pack EN 51'), ('accs', 'Мої кабінети'), ('menu', 'Меню')]
 QOUT = []   # (chat, text, with_keyboard)
-KB = json.dumps({'keyboard': [[{'text': t} for t in r] for r in MENU_ROWS], 'resize_keyboard': True, 'is_persistent': True}, ensure_ascii=False)
-MENU_TXT = ("🤖 <b>Питай бота про свою статистику</b>\nНатисни кнопку внизу або напиши питання своїми словами (наприклад «чому я в мінусі», «топ гео»).\n"
+# inline menu under the message (no keyboard panel that covers the chat); buttons send callback 'q:<key>'
+KB = json.dumps({'inline_keyboard': [[{'text': t, 'callback_data': 'q:' + QBTN[t]} for t in r] for r in MENU_ROWS]}, ensure_ascii=False)
+KB_SMALL = json.dumps({'inline_keyboard': [[{'text': '☰ Меню', 'callback_data': 'q:menu'}]]}, ensure_ascii=False)
+KB_RM = json.dumps({'remove_keyboard': True})
+QBTN_INV = {v: k for k, v in QBTN.items()}
+def cb_text(data):
+    """callback_data of an inline button -> the text the bot understands"""
+    data = data or ''
+    if data == 'q:menu': return '/menu'
+    if data.startswith('q:'): return QBTN_INV.get(data[2:], '/menu')
+    if data.startswith('be:'): return '⚖️ ' + data[3:]
+    if data == 'w:creos': return '🖼 Креативи команди'
+    return '/menu'
+MENU_TXT = ("🤖 <b>Питай бота про свою статистику</b>\nНатисни кнопку під цим повідомленням (меню завжди відкривається командою /menu або кнопкою «☰ Меню» під відповіддю) або напиши питання своїми словами (наприклад «чому я в мінусі», «топ гео»).\n"
             "⏱ Відповідь приходить з найближчою щогодинною перевіркою — до години.\n\n"
             "📊 статистика: факт / з дольотами / прогноз\n📉 чому в мінусі: де втрачаєш і чому (дорога рега, approve, слабкий офер)\n"
             "🏆 / 🌍 твої та командні топ-офери й гео\n🖼 креативи: що тягне, що зливає\n🔥 пачки, що зливають сьогодні\n"
@@ -1397,8 +1412,9 @@ def q_be(qd, n, arg=None, head=False):
             k = (g, vert_of(o)); combos[k] = combos.get(k, 0) + x[0]
         if len(combos) > 2:
             opts = [k for k, _ in sorted(combos.items(), key=lambda kv: -kv[1])[:10]]
-            kb = json.dumps({'keyboard': [[{'text': f"⚖️ {g} · {VSHORT.get(v, v)}" + (f" {n}" if head and n else '')} for g, v in opts[i:i + 2]] for i in range(0, len(opts), 2)]
-                             + [[{'text': '⚖️ усі' + (f" {n}" if head and n else '')}, {'text': '❓ Меню'}]], 'resize_keyboard': True, 'one_time_keyboard': True}, ensure_ascii=False)
+            sfx = f" {n}" if head and n else ''
+            kb = json.dumps({'inline_keyboard': [[{'text': f"{g} · {VSHORT.get(v, v)}", 'callback_data': f"be:{g} · {VSHORT.get(v, v)}{sfx}"[:64]} for g, v in opts[i:i + 2]] for i in range(0, len(opts), 2)]
+                             + [[{'text': 'усі', 'callback_data': f"be:усі{sfx}"[:64]}, {'text': '☰ Меню', 'callback_data': 'q:menu'}]]}, ensure_ascii=False)
             return ("KB", kb, ["⚖️ <b>Беззбиткова CPL залежить від офера.</b> Уточни гео і напрямок — натисни кнопку нижче або напиши, напр.: <b>беззбиткова DE AI</b>, <b>беззбиткова US класика</b>, <b>беззбиткова candy</b>.",
                                "\n<i>Твої основні звʼязки за 10 днів:</i> " + ', '.join(f"{g} · {VSHORT.get(v, v)}" for g, v in opts)])
     flt = ' · '.join(x for x in [geo, dr, (f"«{' '.join(osub)}»" if osub else None)] if x) or 'усі'
@@ -1674,7 +1690,11 @@ def answer_questions(upd, ads, ads2, accs):
     who = {str(c): b for b, cs in (S.get('chats') or {}).items() for c in (cs if isinstance(cs, list) else [cs])}
     qd = QD(ads, ads2, accs); done = set(); ql = S.setdefault('qlog', [])
     for u in upd[-60:]:
-        m = u.get('message') or {}; ch = m.get('chat') or {}
+        m = u.get('message') or {}
+        if u.get('callback_query'):
+            cq = u['callback_query']; tg('answerCallbackQuery', callback_query_id=cq['id'], text='Відповім із найближчою перевіркою (до години)')
+            m = {'chat': (cq.get('message') or {}).get('chat') or {}, 'from': cq.get('from') or {}, 'date': int(NOW.timestamp()), 'text': cb_text(cq.get('data'))}
+        ch = m.get('chat') or {}
         if ch.get('type') != 'private' or (m.get('from') or {}).get('is_bot'): continue
         chat = str(ch.get('id')); head = chat in HEADS
         n = None if head else who.get(chat)
@@ -1717,7 +1737,9 @@ def flush_qa():
             cur += ('\n' if cur else '') + line
         parts.append(cur)
         for i, p in enumerate(parts):
-            mk = (kb if isinstance(kb, str) else KB) if kb and i == len(parts) - 1 else None
+            mk = (kb if isinstance(kb, str) else (KB if 'Питай бота' in text[:80] else KB_SMALL)) if kb and i == len(parts) - 1 else None
+            rm = S.setdefault('kbrm', [])
+            if str(chat) not in rm and i == len(parts) - 1 and (mk is None or mk == KB_SMALL): mk = KB_RM; rm.append(str(chat))
             r = tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
             if not r.get('ok') and r.get('error_code') == 403: note_blocked(chat, r); break
             if not r.get('ok'): tg('sendMessage', chat_id=chat, text=re.sub(r'<[^>]+>', '', p), disable_web_page_preview='true', reply_markup=mk)
