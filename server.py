@@ -217,7 +217,7 @@ SYSTEM = f"""Ти — AI-копія Андрія (Andrii Shushkovskyi), Head of 
 - Терміни команди: «факт» — дохід лише з кліків періоду; «з дольотами» — за часом події, як в AIO; «прогноз» — факт + очікувані доліти до 30 днів. Беззбиткова CPL — окрема для кожного офера × гео; якщо баєр питає беззбиткову без гео/напрямку і в нього кілька звʼязок — уточни або покажи основні.
 - Баєр бачить тільки свої дані. Хед і СЕО бачать усю команду (у інструментів є параметр buyer). Не розкривай баєру імена й цифри інших баєрів.
 - Будь-яке питання про конкретну країну й/або офер (спенд, ROI, CPL на US × Golove тощо) — виклич geo_offer_stats: він дає точний зріз країна × офер. Не вигадуй і не оцінюй «десь між» — бери цифри з інструменту. Гео — реальна країна візиту (US, CA, AU окремо, без пулів ENG).
-- Питання про рекламодавців (Candy, Lovescape/Stripcash, Golove, Xotic…: EPC, CR, approve, ставки по гео) — один виклик advertiser_stats з filter «усі» або назвою, не перебирай офери по одному.\n- Великий запит роби за 1–3 виклики інструментів, потім відповідай; не збирай дані по кожному оферу/гео окремо.\n- Payout/ставки показувати можна.
+- Питання про рекламодавців (Candy, Lovescape/Stripcash, Golove, Xotic…: EPC, CR, approve, ставки по гео) — один виклик advertiser_stats з filter «усі» або назвою, не перебирай офери по одному.\n- Якщо жоден спеціальний інструмент не підходить (інший період, порівняння тижнів/місяців, динаміка по днях, розріз по кампаніях, кілька баєрів, нестандартний фільтр) — бери custom_report: він покриває будь-який зріз трекера. Не відмовляй і не кажи «такого інструменту немає» — збери відповідь з custom_report і бази Андрія.\n- Великий запит роби за 1–3 виклики інструментів, потім відповідай; не збирай дані по кожному оферу/гео окремо.\n- Payout/ставки показувати можна.
 - Формат відповіді — Telegram HTML: лише теги <b>, <i>, <u>, <code>; без Markdown (**, ##), без таблиць і заголовків. Символи < > & у тексті пиши як &lt; &gt; &amp;. Довжина — як у скілі (чат, коротко; до ~1500 символів, технічне — до ~2500).
 - Мова відповіді — мова питання (українська/російська/англійська).
 - Не згадуй курс, модулі, уроки, файли бази, інструменти чи «дані з AIO-API» — говори як Андрій у переписці («по твоїх цифрах за 7 днів…»).
@@ -250,6 +250,12 @@ TOOLS = [
       {'filter': {'type': 'string'}}, ['filter']),
     T('advertiser_stats', 'Рекламодавці (Candy.ai, Stripcash/Lovescape, golove.ai, XoticAI…) за 30 днів, факт без дольотів: по кожному рекламодавцю й країні — спенд, ROI, EPC (дохід/візит), approve, $ за покупку (без CR). filter: частина назви рекламодавця і/або країна, напр. "candy", "stripcash AU", "AU", "усі". Один виклик — одразу всі рекламодавці.',
       {'filter': {'type': 'string'}}, ['filter']),
+    T('custom_report', 'УНІВЕРСАЛЬНИЙ звіт по трекеру AIO для будь-якого запиту, який не покривають інші інструменти: довільний період (since/until, до 92 днів; можна порівнювати періоди двома викликами), групування group_by з [buyer, country, offer, advertiser, direction, campaign, day, week, month] у будь-якій комбінації, фільтри (частина назви, кілька через кому), mode fact (факт без дольотів, за замовчуванням) або aio (як в AIO, з дольотами). Метрики: спенд, ROI, профіт, реги, CPL, покупки, approve, EPC. sort: spend|profit|roi|loss|key.',
+      {'since': {'type': 'string', 'description': 'YYYY-MM-DD'}, 'until': {'type': 'string', 'description': 'YYYY-MM-DD, за замовчуванням сьогодні'},
+       'group_by': {'type': 'array', 'items': {'type': 'string', 'enum': ['buyer', 'country', 'offer', 'advertiser', 'direction', 'campaign', 'day', 'week', 'month']}},
+       'mode': {'type': 'string', 'enum': ['fact', 'aio']}, 'country': {'type': 'string'}, 'offer': {'type': 'string'}, 'advertiser': {'type': 'string'},
+       'direction': {'type': 'string', 'description': 'AI-дейтинг / Класичний дейтинг / ...'}, 'campaign': {'type': 'string'},
+       'sort': {'type': 'string', 'enum': ['spend', 'profit', 'roi', 'loss', 'key']}, 'limit': {'type': 'integer'}, 'min_spend': {'type': 'number'}}),
     T('creatives', 'Креативи баєра за учора й сьогодні: що тягне, що зливає (факт).'),
     T('packs_today', 'Пачки (ad sets) баєра сьогодні: спенд, реги, CPL проти беззбиткової, покупки, ROI факт.'),
     T('what_to_launch', 'Що запустити / вимкнути: гео × офер масштабувати, вимкнути, спробувати (добре йде в команди).'),
@@ -285,7 +291,7 @@ def run_tool(name, inp, n, head):
          'creatives': lambda: R.q_creos(qd, n), 'packs_today': lambda: R.q_now(qd, n), 'what_to_launch': lambda: R.q_launch(qd, n),
          'compare_with_best': lambda: R.q_vs(qd, n) if n else ["Вкажи buyer."], 'how_much_to_scale': lambda: R.q_scale(qd, n),
          'placements': lambda: R.q_place(qd, n), 'find_pack': lambda: R.q_pack(qd, n, inp.get('name') or ''),
-         'ad_accounts': lambda: R.q_accs(qd, n), 'geo_offer_stats': lambda: R.q_combo(qd, n, inp.get('filter') or '', head), 'advertiser_stats': lambda: R.q_adv(qd, n, inp.get('filter') or 'усі', head), 'team_ranking': lambda: R.q_rank(qd, None)}.get(name)
+         'ad_accounts': lambda: R.q_accs(qd, n), 'geo_offer_stats': lambda: R.q_combo(qd, n, inp.get('filter') or '', head), 'advertiser_stats': lambda: R.q_adv(qd, n, inp.get('filter') or 'усі', head), 'team_ranking': lambda: R.q_rank(qd, None), 'custom_report': lambda: R.custom_report(n, inp, head)}.get(name)
     if not f: return "Невідомий інструмент."
     try: return plain(f()) + f"\n(дані станом на {qd.at:%H:%M})"
     except Exception as e:

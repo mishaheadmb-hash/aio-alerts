@@ -1610,6 +1610,83 @@ def q_adv(qd, n, arg=None, head=False):
     if len(out) == 1: out.append("Немає даних за цим фільтром.")
     return out
 
+_CR = {}
+def _cr_rows(since, until, ev):
+    """raw rows buyer × campaign × country × offer × day for an arbitrary period (≤10-day pivot chunks), PWA spend allocated by regs"""
+    key = (str(since), str(until), ev)
+    if key in _CR and time.time() - _CR[key][0] < 1200: return _CR[key][1]
+    L = []; b = until
+    while b >= since:
+        a = max(since, b - dt.timedelta(days=9))
+        L += pivot(str(a), str(b), ev, ['campaign_owner_uuid', 'campaign_uuid', 'location_country_code', 'destination_uuids[1]', 'created_at_day'])
+        b = a - dt.timedelta(days=1)
+    names = campaign_names(); grp = {}
+    for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_2'], v['group_4']), []).append(v)
+    out = []
+    for (o, c, cc, day), rows in grp.items():
+        has = lambda v: gm(v, 'r') or gm(v, 'p') or gm(v, 'rev')
+        real = [v for v in rows if (v['group_3'] in DM and DM[v['group_3']][0] != 'IGN') or (v['group_3'] not in DM and has(v))]
+        pure = sum(gm(v, 'ms') for v in rows if v not in real)
+        Rg = sum(gm(v, 'r') for v in real)
+        base = {'buyer': OW.get(o, '?'), 'campaign': names.get(c, '') or c, 'country': cc_norm(cc), 'day': day}
+        for v in real:
+            of = DM[v['group_3']][0] if v['group_3'] in DM else '?'
+            m_ = re.match(r'(d\d+)', of); adv = m_.group(1) if m_ else of
+            out.append(dict(base, offer=of, advertiser=next((x for x in ADV.values() if x.startswith(adv + ' ')), adv), direction=vert_of(of),
+                            spend=gm(v, 'ms') + pure * (gm(v, 'r') / Rg if Rg else 1 / len(real)), visits=v.get(OFFER_VISITS, 0) or 0,
+                            regs=gm(v, 'r'), purchases=gm(v, 'p'), revenue=gm(v, 'rev')))
+        if not real and pure: out.append(dict(base, offer='без офера', advertiser='—', direction='?', spend=pure, visits=0, regs=0, purchases=0, revenue=0))
+    _CR[key] = (time.time(), out)
+    return out
+
+def custom_report(n, inp, head):
+    """flexible report: any period (≤92 days), any grouping, filters; buyers see only their own rows"""
+    try:
+        since = dt.date.fromisoformat(inp.get('since') or str(TODAY - dt.timedelta(days=6)))
+        until = min(TODAY, dt.date.fromisoformat(inp.get('until') or str(TODAY)))
+    except ValueError: return "Дати у форматі YYYY-MM-DD."
+    if since > until: since, until = until, since
+    if (until - since).days > 91: return "Максимум 92 дні за раз — розбий період."
+    ev = (inp.get('mode') or 'fact') == 'aio'
+    rows = _cr_rows(since, until, ev)
+    gb = [g for g in (inp.get('group_by') or ['buyer']) if g in ('buyer', 'country', 'offer', 'advertiser', 'direction', 'campaign', 'day', 'week', 'month')]
+    if not head: gb = [g for g in gb if g != 'buyer']
+    F = {k: str(inp.get(k) or '').lower().strip() for k in ('buyer', 'country', 'offer', 'advertiser', 'direction', 'campaign')}
+    def ok(x):
+        if not head and x['buyer'] != n: return False
+        for k, f in F.items():
+            if not f or (k == 'buyer' and not head): continue
+            vals = [w.strip() for w in re.split(r'[,|]', f) if w.strip()]
+            if k == 'country':
+                if not any(geo_match(x['country'], w.upper()) for w in vals): return False
+            elif not any(w in str(x[k]).lower() for w in vals): return False
+        return True
+    def key(x):
+        d = dt.date.fromisoformat(x['day'])
+        m = {'week': f"тиждень з {(d - dt.timedelta(days=d.weekday())):%d.%m}", 'month': f"{d:%m.%Y}"}
+        return tuple(m.get(g, x.get(g)) for g in gb)
+    A = {}
+    for x in rows:
+        if not ok(x): continue
+        t = A.setdefault(key(x), [0] * 5)
+        for i, f in enumerate(('spend', 'visits', 'regs', 'purchases', 'revenue')): t[i] += x[f]
+    tot = [sum(t[i] for t in A.values()) for i in range(5)]
+    sort = inp.get('sort') or ('key' if any(g in gb for g in ('day', 'week', 'month')) else 'spend')
+    sk = {'spend': lambda kv: -kv[1][0], 'profit': lambda kv: -(kv[1][4] - kv[1][0]), 'roi': lambda kv: -roi(kv[1][4], kv[1][0]),
+          'loss': lambda kv: kv[1][4] - kv[1][0], 'key': lambda kv: kv[0]}.get(sort, lambda kv: -kv[1][0])
+    lim = min(int(inp.get('limit') or 30), 80); mn = float(inp.get('min_spend') or 0)
+    def ln(t):
+        s = f"спенд {money(t[0])} · ROI {pct(roi(t[4], t[0]))} · профіт {money(t[4] - t[0])} · реги {t[2]:.0f} · CPL ${t[0]/max(t[2],1):.1f} · покупки {t[3]:.0f} · approve {t[3]/max(t[2],1)*100:.1f}%"
+        if t[1]: s += f" · EPC ${t[4]/t[1]:.2f}"
+        return s
+    hdr = f"Звіт {since:%d.%m}–{until:%d.%m} ({'як в AIO, з дольотами' if ev else 'факт без дольотів'}); групування: {', '.join(gb) or '—'}; фільтри: " + (', '.join(f'{k}={v}' for k, v in F.items() if v) or 'немає')
+    out = [hdr, "РАЗОМ: " + ln(tot)]
+    items = [kv for kv in A.items() if kv[1][0] >= mn or kv[1][4] >= mn]
+    for k, t in sorted(items, key=sk)[:lim]: out.append(' | '.join(str(x) for x in k) + ': ' + ln(t))
+    if len(items) > lim: out.append(f"…ще {len(items) - lim} рядків (збільш limit або звуж фільтр)")
+    if not items: out.append("Немає даних за цими фільтрами.")
+    return out
+
 def q_rank(qd, n):
     A, C, D = qd.cohort()
     per = {}
