@@ -217,7 +217,7 @@ SYSTEM = f"""Ти — AI-копія Андрія (Andrii Shushkovskyi), Head of 
 - Терміни команди: «факт» — дохід лише з кліків періоду; «з дольотами» — за часом події, як в AIO; «прогноз» — факт + очікувані доліти до 30 днів. Беззбиткова CPL — окрема для кожного офера × гео; якщо баєр питає беззбиткову без гео/напрямку і в нього кілька звʼязок — уточни або покажи основні.
 - Баєр бачить тільки свої дані. Хед і СЕО бачать усю команду (у інструментів є параметр buyer). Не розкривай баєру імена й цифри інших баєрів.
 - Будь-яке питання про конкретну країну й/або офер (спенд, ROI, CPL на US × Golove тощо) — виклич geo_offer_stats: він дає точний зріз країна × офер. Не вигадуй і не оцінюй «десь між» — бери цифри з інструменту. Гео — реальна країна візиту (US, CA, AU окремо, без пулів ENG).
-- Payout/ставки показувати можна.
+- Питання про рекламодавців (Candy, Lovescape/Stripcash, Golove, Xotic…: EPC, CR, approve, ставки по гео) — один виклик advertiser_stats з filter «усі» або назвою, не перебирай офери по одному.\n- Великий запит роби за 1–3 виклики інструментів, потім відповідай; не збирай дані по кожному оферу/гео окремо.\n- Payout/ставки показувати можна.
 - Формат відповіді — Telegram HTML: лише теги <b>, <i>, <u>, <code>; без Markdown (**, ##), без таблиць і заголовків. Символи < > & у тексті пиши як &lt; &gt; &amp;. Довжина — як у скілі (чат, коротко; до ~1500 символів, технічне — до ~2500).
 - Мова відповіді — мова питання (українська/російська/англійська).
 - Не згадуй курс, модулі, уроки, файли бази, інструменти чи «дані з AIO-API» — говори як Андрій у переписці («по твоїх цифрах за 7 днів…»).
@@ -247,6 +247,8 @@ TOOLS = [
     T('breakeven_cpl', 'Беззбиткова ціна реєстрації по кожному оферу (кліки D-10…D-4, з дольотами) + сьогоднішня CPL. filter: гео і/або напрямок і/або частина назви офера, напр. "DE AI", "US класика", "candy", "усі".',
       {'filter': {'type': 'string'}}, ['filter']),
     T('geo_offer_stats', 'Детально країна × офер (окремо по кожній країні й оферу, не пулом): як в AIO за 7 днів (спенд, реги, покупки, ROI, профіт, CPL, approve), когорта факт/прогноз, беззбиткова CPL; для баєра — його цифри й команди; для хеда — хто ллє. filter: країна і/або офер і/або напрямок, напр. "US golove", "DE candy", "FR AI", "ENG lovescape".',
+      {'filter': {'type': 'string'}}, ['filter']),
+    T('advertiser_stats', 'Рекламодавці (Candy.ai, Stripcash/Lovescape, golove.ai, XoticAI…) за 30 днів як в AIO: по кожному рекламодавцю й країні — візити, CR (реги/візити), EPC (дохід/візит), approve, $ за покупку. filter: частина назви рекламодавця і/або країна, напр. "candy", "stripcash AU", "AU", "усі". Один виклик — одразу всі рекламодавці.',
       {'filter': {'type': 'string'}}, ['filter']),
     T('creatives', 'Креативи баєра за учора й сьогодні: що тягне, що зливає (факт).'),
     T('packs_today', 'Пачки (ad sets) баєра сьогодні: спенд, реги, CPL проти беззбиткової, покупки, ROI факт.'),
@@ -283,7 +285,7 @@ def run_tool(name, inp, n, head):
          'creatives': lambda: R.q_creos(qd, n), 'packs_today': lambda: R.q_now(qd, n), 'what_to_launch': lambda: R.q_launch(qd, n),
          'compare_with_best': lambda: R.q_vs(qd, n) if n else ["Вкажи buyer."], 'how_much_to_scale': lambda: R.q_scale(qd, n),
          'placements': lambda: R.q_place(qd, n), 'find_pack': lambda: R.q_pack(qd, n, inp.get('name') or ''),
-         'ad_accounts': lambda: R.q_accs(qd, n), 'geo_offer_stats': lambda: R.q_combo(qd, n, inp.get('filter') or '', head), 'team_ranking': lambda: R.q_rank(qd, None)}.get(name)
+         'ad_accounts': lambda: R.q_accs(qd, n), 'geo_offer_stats': lambda: R.q_combo(qd, n, inp.get('filter') or '', head), 'advertiser_stats': lambda: R.q_adv(qd, n, inp.get('filter') or 'усі', head), 'team_ranking': lambda: R.q_rank(qd, None)}.get(name)
     if not f: return "Невідомий інструмент."
     try: return plain(f()) + f"\n(дані станом на {qd.at:%H:%M})"
     except Exception as e:
@@ -336,9 +338,9 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
     tools = TOOLS if WEB else [t for t in TOOLS if t.get('name') != 'web_search']
     if watcher: tools = [t for t in tools if t.get('name') in wtools(role)]
     resp = None; U = [0, 0, 0, 0]
-    for step in range(10):
+    for step in range(14):
         try:
-            resp = client.messages.create(model=MODEL, max_tokens=1800, tools=tools, messages=msgs,
+            resp = client.messages.create(model=MODEL, max_tokens=2500, tools=tools, messages=msgs,
                                           system=[{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral'}}, {'type': 'text', 'text': ctx}])
         except anthropic.BadRequestError as e:
             if 'web_search' in str(e) and WEB:
@@ -358,6 +360,18 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
         if resp.stop_reason == 'pause_turn': continue
         break
     ans = '\n'.join(b.text for b in resp.content if b.type == 'text').strip() if resp else ''
+    if resp is not None and (resp.stop_reason in ('tool_use', 'pause_turn') or not ans):
+        # ran out of steps: answer with what has been collected, no more tools
+        if resp.stop_reason == 'tool_use':
+            msgs.append({'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': b.id, 'content': 'Ліміт кроків вичерпано — відповідай з тим, що вже маєш.'} for b in resp.content if b.type == 'tool_use']})
+        msgs.append({'role': 'user', 'content': 'Сформулюй відповідь зараз, з даними, які вже зібрав. Якщо чогось бракує — скажи, що саме, коротко.'}) if msgs[-1]['role'] == 'assistant' else None
+        try:
+            resp = client.messages.create(model=MODEL, max_tokens=2500, tools=tools, tool_choice={'type': 'none'}, messages=msgs,
+                                          system=[{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral'}}, {'type': 'text', 'text': ctx}])
+            u = resp.usage; U[0] += u.input_tokens; U[1] += getattr(u, 'cache_read_input_tokens', 0) or 0; U[2] += getattr(u, 'cache_creation_input_tokens', 0) or 0; U[3] += u.output_tokens
+            ans = '\n'.join(b.text for b in resp.content if b.type == 'text').strip()
+        except Exception as e:
+            log('final answer failed', e)
     PRICE = R.CFG.get('llm_price', [2.0, 0.2, 2.5, 10.0])          # $/MTok: input, cache read, cache write, output
     cost = sum(U[i] * PRICE[i] for i in range(4)) / 1e6
     LAST_COST[chat] = round(cost, 4)
