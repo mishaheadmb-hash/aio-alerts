@@ -109,6 +109,9 @@ def send(chat, text, kb=None):
     for i, p in enumerate(parts):
         mk = kb if i == len(parts) - 1 else None
         r = R.tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
+        if not r.get('ok') and r.get('error_code') == 403:
+            with SS_LOCK: SS.setdefault('blocked', {})[str(chat)] = str(R.TODAY); DIRTY[0] = True
+            return
         if not r.get('ok'):
             R.tg('sendMessage', chat_id=chat, text=html.unescape(re.sub(r'<[^>]+>', '', p)), disable_web_page_preview='true', reply_markup=mk)
 

@@ -245,6 +245,18 @@ def alog(kind, n, k, **kw):
     L.append({'d': str(TODAY), 'h': LNOW.hour, 'kind': kind, 'n': n, 'k': (k or '')[:60], **{a: (round(b, 2) if isinstance(b, float) else b) for a, b in kw.items()}})
     cut = str(TODAY - dt.timedelta(days=14)); S['alog'] = [x for x in L if x['d'] >= cut][-1500:]
 
+def note_blocked(chat, resp):
+    """bot blocked / deleted by the user: remember and tell the head once a day"""
+    desc = (resp.get('description') or '').lower()
+    if resp.get('error_code') != 403 and 'chat not found' not in desc: return
+    who = next((b for b, cs in (S.get('chats') or {}).items() for c in (cs if isinstance(cs, list) else [cs]) if str(c) == str(chat)), None)
+    bl = S.setdefault('blocked', {})
+    new = str(chat) not in bl
+    bl[str(chat)] = {'n': who, 'd': str(TODAY), 'why': desc[:60]}
+    if who and new and once(f"blocked:{chat}"):
+        for h in HEADS:
+            tg('sendMessage', chat_id=h, text=f"🚫 <b>{esc(who)}</b> заблокував або видалив бота — алерти йому не доходять. Попроси відкрити @AlertFB4_bot і натиснути Start.", parse_mode='HTML')
+
 def flush():
     stats = S.setdefault('stats', {}).setdefault(str(TODAY), {})
     for chat, text in OUT:
@@ -262,6 +274,7 @@ def flush():
         parts.append(cur)
         for p in parts:
             r = tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true')
+            if not r.get('ok') and r.get('error_code') == 403: note_blocked(chat, r); break
             if not r.get('ok'):
                 tg('sendMessage', chat_id=chat, text=re.sub(r'<[^>]+>', '', p), disable_web_page_preview='true')
             time.sleep(0.4)
@@ -380,6 +393,7 @@ def hourly_packs(ads):
                 if once(f"drain:{n}:{k}"):
                     alog('drain', n, k, ms=d['ms'], r=d['r'], p=d['p'], rev=d['rev'], cpl=cpl, be=be_cpl, pv=pv)
                     S.setdefault('drains', {})[f"{n}|{k}"] = {'t': NOW.isoformat(timespec='minutes'), 'ms': round(d['ms']), 'd': str(TODAY)}
+                    S.setdefault('react', []).append({'n': n, 'k': k[:60], 'd': str(TODAY), 't': NOW.isoformat(timespec='minutes'), 'ms': round(d['ms'])})
                     send_to_buyer(n, f"⚡ <b>Пачка зливає зараз — {why}</b> · {esc(n)}\n{head}\n📊 ROI зараз <b>{pct(r_now)}</b>" + (f" · за регами {pct(reg_roi)}" if reg_roi is not None else '') + ad_line + "\n👉 Перевір / ріж")
 
 def hourly_stopped(ads):
@@ -514,6 +528,8 @@ def daily(ads_today):
         if nb >= 10: att.append(f"🚫 {tag}: {nb} банів за добу")
     S['avg7'] = avg7
     if att: lines += ["", "👀 <b>На кого звернути увагу</b>"] + att
+    try: lines += activity_block()
+    except Exception as e: log('activity', e)
     dh = data_health_line()
     if dh: lines += ["", dh]
     send_head('\n'.join(lines))
@@ -567,6 +583,40 @@ def daily(ads_today):
         try: fn()
         except Exception as e:
             import traceback; traceback.print_exc(); log('ERR daily extra', e)
+
+def activity_block():
+    """bot usage, reaction to ⚡ and blocked bot — for the head (7 days)"""
+    w0 = str(TODAY - dt.timedelta(days=7))
+    ql = [x for x in (S.get('qlog') or []) + ((SRV.get('qlog') if 'SRV' in globals() else None) or []) if x.get('d', '') >= w0]
+    last, cnt = {}, {}
+    for x in ql:
+        n = x.get('n')
+        if n in BUY:
+            cnt[n] = cnt.get(n, 0) + 1
+            last[n] = max(last.get(n, ''), x['d'])
+    connected = [b for b in BUY if buyer_chats(b) and b != 'Mish']
+    out = ["", "📱 <b>Активність у боті</b> (7 днів)"]
+    blocked = {v.get('n') for v in (S.get('blocked') or {}).values() if v.get('n')}
+    if blocked: out.append("🚫 Заблокували бота: " + ', '.join(esc(b) for b in sorted(blocked)))
+    top = sorted(cnt.items(), key=lambda kv: -kv[1])[:6]
+    if top: out.append("💬 Найактивніші: " + ', '.join(f"{esc(b)} {c}" for b, c in top))
+    sp = S.get('avg7') or {}
+    fmt = lambda L: ', '.join(f"{esc(b)}" + (f" (~{money(sp[b])}/день)" if sp.get(b, 0) >= 300 else '') for b in sorted(L, key=lambda b: -sp.get(b, 0))[:15])
+    never = [b for b in connected if b not in blocked and not last.get(b)]
+    idle = [b for b in connected if b not in blocked and last.get(b) and last[b] <= str(TODAY - dt.timedelta(days=3))]
+    if never: out.append("😶 Ще жодного разу не відкривали меню / не питали: " + fmt(never))
+    if idle: out.append("😴 3+ дні нічого не відкривали: " + fmt(idle))
+    R7 = [e for e in S.get('react', []) if e['d'] >= w0 and e.get('add') is not None]
+    per = {}
+    for e in R7:
+        p = per.setdefault(e['n'], [0, 0, 0]); p[0] += 1
+        if e['add'] < 20: p[1] += 1
+        else: p[2] += e['add']
+    if per:
+        out.append("⚡ Реакція на «пачка зливає» (спенд за 2 год після алерту &lt; $20 = відреагував):")
+        for n, (a, ok, extra) in sorted(per.items(), key=lambda kv: -kv[1][2])[:10]:
+            out.append(f"{'🔴' if ok / a < 0.5 else '🟢'} {esc(n)}: {a} алертів, відреагував на {ok}" + (f" · після ігнорованих злилося ще {money(extra)}" if extra >= 20 else ''))
+    return out if len(out) > 2 else []
 
 def cpl_data():
     """buyer × geo × offer, clicks D-10..D-4, with late arrivals: {(buyer, geo, offer): [ms, regs, purch, rev_fc]}"""
@@ -708,6 +758,18 @@ def hourly_rejects(ads):
     for n, lst in byb.items():
         lines = [f"• {esc(((x.get('facebook_adset') or {}).get('name') or '?')[:40])} · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i> · сьогодні {money(x.get('spend'))} · {mv(x,'p')} пок." for x in sorted(lst, key=lambda x: -(x.get('spend') or 0))[:12]]
         send_to_buyer(n, f"🚷 <b>Оголошення з витратами потрапили в реджект / With Issues: {len(lst)}</b> · {esc(n)}\n" + '\n'.join(lines) + "\n👉 Якщо це топові пачки — перезалий або подай апеляцію, поки не впали обсяги")
+
+def hourly_react(ads):
+    """did the buyer react to ⚡? spend added to the pack within 2–3 h after the alert (< $20 = cut / paused)"""
+    P = agg_rows(ads, lambda x: ((x.get('facebook_adset') or {}).get('name') or '?').strip())
+    for e in S.get('react', []):
+        if 'add' in e: continue
+        if e['d'] != str(TODAY): e['add'] = None; continue
+        age = (NOW - dt.datetime.fromisoformat(e['t'])).total_seconds()
+        if age < 7200: continue
+        d = P.get((e['n'], e['k'])) or next((v for (n2, k2), v in P.items() if n2 == e['n'] and k2.startswith(e['k'])), None)
+        e['add'] = round((d['ms'] if d else e['ms']) - e['ms'])
+    cut = str(TODAY - dt.timedelta(days=14)); S['react'] = [e for e in S.get('react', []) if e['d'] >= cut][-1000:]
 
 def hourly_drain_reminders(ads):
     P = agg_rows(ads, lambda x: ((x.get('facebook_adset') or {}).get('name') or '?').strip())
@@ -1642,6 +1704,7 @@ def flush_qa():
         for i, p in enumerate(parts):
             mk = (kb if isinstance(kb, str) else KB) if kb and i == len(parts) - 1 else None
             r = tg('sendMessage', chat_id=chat, text=p, parse_mode='HTML', disable_web_page_preview='true', reply_markup=mk)
+            if not r.get('ok') and r.get('error_code') == 403: note_blocked(chat, r); break
             if not r.get('ok'): tg('sendMessage', chat_id=chat, text=re.sub(r'<[^>]+>', '', p), disable_web_page_preview='true', reply_markup=mk)
             time.sleep(0.4)
 
@@ -1656,6 +1719,7 @@ if __name__ == '__main__':
         for _i in _ids:
             if str(_i) not in {str(x) for x in _cur}: _cur.append(_i)
     log('bot server alive' if SERVER else 'bot server not running')
+    for _c in (SRV.get('blocked') or {}): note_blocked(_c, {'error_code': 403, 'description': 'blocked (bot server)'})
     CREO_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
     if SRV.get('alive') and not SERVER and once(f"srvdown:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
         _t = kyiv(SRV['alive'])
@@ -1680,7 +1744,7 @@ if __name__ == '__main__':
             hourly_bans(accs)
         ads2 = fbtable('Facebook\\Ads', str(TODAY - dt.timedelta(days=1)), str(TODAY), 20, list(MET.values()), max_pages=7)
         log('ads 2d', len(ads2))
-        for fn, args in [(hourly_packs, (ads,)), (hourly_drain_reminders, (ads,)), (hourly_stopped, (ads,)), (hourly_nospend, (ads,)), (stale_check, (ads,)),
+        for fn, args in [(hourly_packs, (ads,)), (hourly_drain_reminders, (ads,)), (hourly_react, (ads,)), (hourly_stopped, (ads,)), (hourly_nospend, (ads,)), (stale_check, (ads,)),
                          (hourly_click_novisit, (ads,)), (hourly_rejects, (ads,)), (hourly_launch_verdict, (ads2,)), (hourly_cpm_spike, (ads, ads2)),
                          (hourly_balance, (accs,)), (hourly_offer_stopped, ()), (hourly_day_pace, ())]:
             try: fn(*args)
