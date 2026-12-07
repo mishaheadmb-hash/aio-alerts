@@ -1154,6 +1154,25 @@ class QD:
         return s._b
     def today_combo(s):
         s.cohort(); return s.T0
+    def event_combo(s):
+        """as in AIO 'Last 7 days' (event time, today included): {(buyer, country, offer): [ms, regs, purch, rev]}"""
+        if getattr(s, '_ec', None) is not None: return s._ec
+        L = pivot(str(TODAY - dt.timedelta(days=6)), str(TODAY), True, ['campaign_owner_uuid', 'location_country_code', 'destination_uuids[1]', 'created_at_day'])   # day last, or destinations get lost
+        grp = {}
+        for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_3']), []).append(v)
+        EC = {}
+        for (o, cc, _d), rows in grp.items():
+            n = OW.get(o)
+            if n not in BUY: continue
+            has = lambda v: gm(v, 'r') or gm(v, 'p') or gm(v, 'rev')
+            real = [v for v in rows if (v['group_2'] in DM and DM[v['group_2']][0] != 'IGN') or (v['group_2'] not in DM and has(v))]
+            pure = sum(gm(v, 'ms') for v in rows if v['group_2'] not in DM and not has(v))
+            Rg = sum(gm(v, 'r') for v in real)
+            for v in real:
+                of = DM[v['group_2']][0] if v['group_2'] in DM else '?'
+                x = EC.setdefault((n, cc_norm(cc), of), [0] * 4)
+                x[0] += gm(v, 'ms') + pure * (gm(v, 'r') / Rg if Rg else 1 / len(real)); x[1] += gm(v, 'r'); x[2] += gm(v, 'p'); x[3] += gm(v, 'rev')
+        s._ec = EC; return EC
     def event(s):
         if s._e is not None: return s._e
         E = {}
@@ -1199,38 +1218,49 @@ def _apx(x):
     return f" · approve {x[2]/max(x[1],1)*100:.1f}%"
 
 def _top(qd, n, idx, title):
-    A, C, D = qd.cohort()
-    agg, team = {}, {}
-    for (b, gg, of), x in A.items():
-        if gg == '?' and idx == 'geo' or of == '?': continue
-        k = (vert_of(of), gg if idx == 'geo' else of)
-        for dct, cond in ((agg, n is None or b == n), (team, True)):
-            if not cond: continue
-            a = dct.setdefault(k, [0] * 5)
-            for i in range(5): a[i] += x[i]
-    out = [f"{title} · {_who(n)} <i>(кліки за 7 днів, прогноз з дольотами; AI-дейтинг і класику не змішую — різна економіка)</i>"]
-    verts = sorted({v for v, _ in team}, key=lambda v: -sum(x[0] for (v2, _), x in team.items() if v2 == v))
+    """tops ranked by profit as in AIO (event time, last 7 days incl. today) — a geo with tiny spend can't top the list;
+    next to it the cohort fact (only this week's clicks, no future late arrivals)"""
+    A, C, D = qd.cohort(); EC = qd.event_combo()
+    def collect(src, w):
+        agg, team = {}, {}
+        for (b, gg, of), x in src.items():
+            if (gg == '?' and idx == 'geo') or of == '?': continue
+            k = (vert_of(of), gg if idx == 'geo' else of)
+            for dct, cond in ((agg, n is None or b == n), (team, True)):
+                if cond:
+                    a = dct.setdefault(k, [0] * w)
+                    for i in range(w): a[i] += x[i]
+        return agg, team
+    eA, eT = collect(EC, 4); cA, cT = collect(A, 5)
+    def line(mark, k, e, c):
+        fact = f" · факт {pct(roi(c[4], c[0]))}" if c and c[0] >= 50 else ''
+        return (f"{mark} {esc(k)} — {money(e[0])} · ROI <b>{pct(roi(e[3], e[0]))}</b> · профіт {money(e[3] - e[0])}{fact}"
+                f" · CPL ${e[0]/max(e[1],1):.2f}" + (f" · approve {e[2]/e[1]*100:.1f}%" if e[1] and e[2] <= e[1] and not (e[2] >= 3 and e[3] / e[2] < 15) else ''))
+    out = [f"{title} · {_who(n)}", "<i>ROI і профіт — як в AIO (Last 7 days, за часом події); «факт» — лише кліки цього тижня, без майбутніх дольотів. Сортування за профітом, AI-дейтинг і класику не змішую.</i>"]
+    verts = sorted({v for v, _ in eT}, key=lambda v: -sum(x[0] for (v2, _), x in eT.items() if v2 == v))
+    tot = {v: sum(x[0] for (v2, _), x in eT.items() if v2 == v) or 1 for v in verts}
     for v in verts:
         block = []
         if n:
-            mine = sorted([(x[3] - x[0], k, x) for (v2, k), x in agg.items() if v2 == v and x[0] >= 100], reverse=True)
+            mine = sorted([(e[3] - e[0], k, e) for (v2, k), e in eA.items() if v2 == v and e[0] >= 100], reverse=True)
             if mine:
-                block.append("<u>твої</u> (за профітом)")
-                block += [f"{'🟢' if pf >= 0 else '🔴'} {esc(k)} — {money(x[0])} · ROI <b>{pct(roi(x[3], x[0]))}</b> · CPL ${x[0]/max(x[1],1):.2f}{_apx(x)}" for pf, k, x in mine[:6]]
-        tl = sorted([(roi(x[3], x[0]), k, x) for (v2, k), x in team.items() if v2 == v and x[0] >= 1000], reverse=True)
-        if tl and (block or not n or v in {v2 for v2, _ in agg}):
-            block.append("<u>найкращі по команді</u> (від $1000)")
-            block += [f"🏆 {esc(k)} — ROI <b>{pct(r)}</b> · {money(x[0])} · CPL ${x[0]/max(x[1],1):.2f}{_apx(x)}" for r, k, x in tl[:4]]
-        if idx == 'geo':
+                block.append("<u>твої</u>")
+                block += [line('🟢' if pf >= 0 else '🔴', k, e, cA.get((v, k))) for pf, k, e in mine[:6]]
+        thr = max(1000, 0.02 * tot[v])
+        tl = sorted([(e[3] - e[0], k, e) for (v2, k), e in eT.items() if v2 == v and e[0] >= thr], reverse=True)
+        if tl and (block or not n or v in {v2 for v2, _ in eA}):
+            block.append(f"<u>найкращі по команді</u> (від {money(thr)})")
+            block += [line('🏆' if pf >= 0 else '🔴', k, e, cT.get((v, k))) for pf, k, e in tl[:5]]
+        if idx == 'geo' and block:
             combos = {}
-            for (b, gg, of), x in A.items():
+            for (b, gg, of), e in EC.items():
                 if gg == '?' or of == '?' or vert_of(of) != v: continue
-                t = combos.setdefault((gg, of), [0] * 5)
-                for i in range(5): t[i] += x[i]
-            cl = sorted([(roi(x[3], x[0]), k, x) for k, x in combos.items() if x[0] >= 1000], reverse=True)[:3]
-            if cl and block: block += ["<u>найкращі звʼязки гео × офер</u>"] + [f"• {g} · {esc(o)} — ROI {pct(r)} · {money(x[0])}" for r, (g, o), x in cl]
+                t = combos.setdefault((gg, of), [0] * 4)
+                for i in range(4): t[i] += e[i]
+            cl = sorted([(e[3] - e[0], k, e) for k, e in combos.items() if e[0] >= thr], reverse=True)[:3]
+            if cl: block += ["<u>найкращі звʼязки гео × офер</u>"] + [f"• {g} · {esc(o)} — ROI {pct(roi(e[3], e[0]))} · профіт {money(e[3] - e[0])} · {money(e[0])}" for pf, (g, o), e in cl]
         if block: out += ["", f"<b>{esc(v)}</b>"] + block
-    if n and not agg: out.append("\nУ тебе за 7 днів немає даних із витратами від $100.")
+    if n and not eA: out.append("\nУ тебе за 7 днів немає даних із витратами від $100.")
     return out
 
 CAUSE = {'offer': 'звʼязки, які в мінусі в усієї команди (офер/гео)', 'cpl': 'дорогі реги', 'appr': 'низький approve',
