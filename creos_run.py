@@ -164,7 +164,7 @@ if not DRY and 0 < _wait < 3600:
     time.sleep(min(_wait, 140))
     if (_send_at - dt.datetime.now(KYIV)).total_seconds() > 0: print('CONTINUE (waiting for 09:30)'); sys.exit(0)
 
-state_chats = {}; CREO_W = []
+state_chats = {}; CREO_W = []; PM_W = []
 try:
     pm = (tg('getChat', chat_id=HEADCHAT).get('result') or {}).get('pinned_message') or {}
     t = pm.get('text') or ''
@@ -179,6 +179,7 @@ try:
                 if not isinstance(cur, list): cur = state_chats[n_] = [cur]
                 cur += [i for i in ids if str(i) not in {str(x) for x in cur}]
             CREO_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
+            PM_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
 except Exception as e: print('state read', e)
 
 def deliver(chat, items_kinds, o):
@@ -237,7 +238,11 @@ def tag_report():
     out.append("\n<i>Розбір за назвами пачок і оголошень; дрібні помилки в шифрі (дата, _ та -) бот розпізнає. Один креатив має кілька тегів, тож суми по категорії не дорівнюють 100%.</i>")
     return out
 try:
-    TR = '\n'.join(tag_report())
+    TRL = tag_report(); TR = '\n'.join(TRL)
+    for h in PM_W:                      # PM: only naming coverage (who signs creatives), no ROI
+        cov = '\n'.join(TRL[:3] + ["👉 Нагадай баєрам підписувати пачки й оголошення шифром дизайн-відділу."])
+        if DRY: print('---- TAGS(PM) TO', h, '\n' + cov); continue
+        tg('sendMessage', chat_id=h, text=re.sub(r' \(\$[^)]*\)', '', cov)[:4000], parse_mode='HTML')
     for h in HEADS + CREO_W:
         if DRY: print('---- TAGS TO', h, '\n' + TR); continue
         tg('sendMessage', chat_id=h, text=TR[:4000], parse_mode='HTML')

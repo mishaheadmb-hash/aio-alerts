@@ -291,11 +291,20 @@ def run_tool(name, inp, n, head):
 HIST = {}; LAST_COST = {}
 WATCH = {k.lower().lstrip('@'): v for k, v in R.CFG.get('watchers', {}).items()}     # non-buyers: e.g. designers' team lead
 CREO_TOOLS = {'creatives', 'kb_search', 'kb_read', 'web_search'}
+PM_TOOLS = {'kb_search', 'kb_read', 'web_search'}
+def role_of(u): return (WATCH.get(u) or {}).get('role', 'creo')
+def wtools(role): return PM_TOOLS if role == 'pm' else CREO_TOOLS
 KB_W = json.dumps({'inline_keyboard': [[{'text': '🖼 Креативи команди', 'callback_data': 'w:creos'}]]}, ensure_ascii=False)
 def watcher_of(chat):
     return next((u for u, c in (SS.get('watchers') or {}).items() if str(c) == str(chat)), None)
 def welcome_watcher(chat, u):
     nm = WATCH.get(u, {}).get('name') or u
+    if role_of(u) == 'pm':
+        send(chat, f"✅ Привіт, {R.esc(nm)}! Ти підключений як проджект-менеджер команди.\n\n"
+                   "Щоранку о 9:30 сюди приходитиме «🧭 Дисципліна команди»: хто не крутить, хто не підключився до бота, хто ігнорує алерти «пачка зливає», хто не користується ботом і хто не підписує креативи шифром.\n\n"
+                   "💬 Можна питати своїми словами про стандарти й процеси команди, сетапи, ТЗ, правила Meta — відповідає AI-Андрій (до 25 питань на день).")
+        for h in R.HEADS: send(h, f"✅ <b>{R.esc(nm)}</b> (@{R.esc(u)}) підключився до бота як PM — отримуватиме «Дисципліну команди»")
+        return
     send(chat, f"✅ Привіт, {R.esc(nm)}! Ти підключений як тімлід дизайнерів.\n\n"
                "Сюди приходитимуть усі алерти по креативах команди:\n"
                "• щоранку о 9:30 — 🟢 стабільні, 📉 вигорають, 🔴 не заходять (з фото, по кожному баєру) і 🏆 топ-10 креативів команди;\n"
@@ -309,18 +318,22 @@ def to_html(t):
     t = re.sub(r'&(?!(amp|lt|gt|quot|#\d+);)', '&amp;', t)
     return t
 
-def ask_llm(chat, n, head, text, watcher=None):
+def ask_llm(chat, n, head, text, watcher=None, role='creo'):
     global WEB
-    who = f'тімлід дизайнерів {watcher}' if watcher else ('хед команди' if chat == HEADC else ('СЕО' if head else f'баєр {n}'))
+    who = (f'проджект-менеджер команди {watcher}' if role == 'pm' else f'тімлід дизайнерів {watcher}') if watcher else ('хед команди' if chat == HEADC else ('СЕО' if head else f'баєр {n}'))
     ctx = (f"Співрозмовник: {who}" + (" — бачить усю команду; щоб подивитись конкретного баєра, передавай buyer у інструменти даних." if head else f" (імʼя в AIO: {n}; інструменти даних повертають тільки його цифри).")
            + f" Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом." + (" Баєр — новачок у команді, пояснюй простіше." if (n or '').lower() in R.NEWB else ''))
-    if watcher:
+    if watcher and role == 'pm':
+        ctx = (f"Співрозмовник: {who} (не баєр). Допомагай з процесами й стандартами dating-команди: як прийнято звітувати, тестовий сетап, таблиця запусків, ТЗ дизайнеру, масштабування, бани й інфраструктура, правила Meta. "
+               "Доступу до цифр баєрів і кампаній у тебе в цій розмові немає — не вигадуй цифри, за ними — до хеда. "
+               f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
+    elif watcher:
         ctx = (f"Співрозмовник: {who} (не баєр). Допомагай з креативами: механіки, ТЗ, ідеї під правила Meta, аналіз того, які креативи тягнуть і зливають. "
                "Інструмент creatives показує креативи всієї команди (або конкретного баєра через buyer). Фінансові деталі баєрів (профіт, payout) не розкривай — лише ефективність креативів. "
                f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
     msgs = [*HIST.get(chat, []), {'role': 'user', 'content': text}]
     tools = TOOLS if WEB else [t for t in TOOLS if t.get('name') != 'web_search']
-    if watcher: tools = [t for t in tools if t.get('name') in CREO_TOOLS]
+    if watcher: tools = [t for t in tools if t.get('name') in wtools(role)]
     resp = None; U = [0, 0, 0, 0]
     for step in range(10):
         try:
@@ -336,7 +349,7 @@ def ask_llm(chat, n, head, text, watcher=None):
             res = []
             for b in resp.content:
                 if b.type == 'tool_use':
-                    out = run_tool(b.name, b.input or {}, n, head) if (not watcher or b.name in CREO_TOOLS) else "Недоступно."
+                    out = run_tool(b.name, b.input or {}, n, head) if (not watcher or b.name in wtools(role)) else "Недоступно."
 
                     log('tool', b.name, json.dumps(b.input, ensure_ascii=False)[:120], len(out))
                     res.append({'type': 'tool_result', 'tool_use_id': b.id, 'content': out[:14000]})
@@ -429,7 +442,8 @@ def handle(m):
 
 def handle_watcher(chat, w, text):
     if text.split('@')[0] == '/start': return welcome_watcher(chat, w)
-    direct_ = text == '🖼 Креативи команди' or text.split('@')[0] == '/creos'
+    role = role_of(w); kbw = None if role == 'pm' else KB_W
+    direct_ = role != 'pm' and (text == '🖼 Креативи команди' or text.split('@')[0] == '/creos')
     with SS_LOCK:
         SS['qlog'].append({'d': str(R.TODAY), 'h': R.LNOW.hour, 'n': 'W:' + w, 'q': 'creos' if direct_ else 'llm', **({} if direct_ else {'t': text[:200]})}); DIRTY[0] = True
     if direct_:
@@ -438,16 +452,17 @@ def handle_watcher(chat, w, text):
         return send(chat, '\n'.join(body) + stamp(qd), KB_W)
     day = SS['cnt'].setdefault(str(R.TODAY), {})
     if day.get(chat, 0) >= LIMIT_BUYER:
-        return send(chat, f"На сьогодні ліміт {LIMIT_BUYER} питань вичерпано 🙏 Завтра оновиться.", KB_W)
+        return send(chat, f"На сьогодні ліміт {LIMIT_BUYER} питань вичерпано 🙏 Завтра оновиться.", kbw)
     with SS_LOCK: day[chat] = day.get(chat, 0) + 1
     with Typing(chat):
         try:
-            CACHE.get(); ans = ask_llm(chat, None, True, text, watcher=WATCH.get(w, {}).get('name') or w)
+            if role != 'pm': CACHE.get()
+            ans = ask_llm(chat, None, True, text, watcher=WATCH.get(w, {}).get('name') or w, role=role)
         except Exception:
             traceback.print_exc()
             with SS_LOCK: day[chat] -= 1
-            return send(chat, "⚠️ Зараз не вийшло відповісти. Спробуй за кілька хвилин.", KB_W)
-    send(chat, to_html(ans), KB_W)
+            return send(chat, "⚠️ Зараз не вийшло відповісти. Спробуй за кілька хвилин.", kbw)
+    send(chat, to_html(ans), kbw)
 
 def worker(m):
     try: handle(m)

@@ -225,6 +225,7 @@ def set_state(st, mid):
         if m.get('ok'): tg('pinChatMessage', chat_id=CFG['head_chat'], message_id=m['result']['message_id'], disable_notification='true')
 
 OUT = []   # (chat, text)
+PM_W = []     # chats of the project manager (discipline digest)
 CREO_W = []   # chats of creative watchers (designers' team lead), from the bot server state
 CREO_KINDS = ('⚡', '🚷', '📈', '🧪')
 def copy_creo(name, text):
@@ -546,7 +547,9 @@ def daily(ads_today):
         if nb >= 10: att.append(f"🚫 {tag}: {nb} банів за добу")
     S['avg7'] = avg7
     if att: lines += ["", "👀 <b>На кого звернути увагу</b>"] + att
-    try: lines += activity_block()
+    try:
+        act = activity_block(); lines += act
+        if PM_W: pm_digest(pdays, uuid_by_name if 'uuid_by_name' in dir() else None, act)
     except Exception as e: log('activity', e)
     dh = data_health_line()
     if dh: lines += ["", dh]
@@ -601,6 +604,26 @@ def daily(ads_today):
         try: fn()
         except Exception as e:
             import traceback; traceback.print_exc(); log('ERR daily extra', e)
+
+def pm_digest(pdays, _u, act):
+    """🧭 team discipline for the project manager: names and counts, no money"""
+    y = TODAY - dt.timedelta(days=1)
+    idle = []
+    for u, days in pdays.items():
+        n = OW.get(u, u)
+        if n not in BUY or n == 'Mish': continue
+        prev = [days.get(y - dt.timedelta(days=i), [0, 0])[0] for i in range(1, 7)]
+        if sum(prev) / 6 >= 200 and days.get(y, [0, 0])[0] < 0.2 * sum(prev) / 6: idle.append(n)
+    act7 = S.get('avg7') or {}
+    notconn = [b for b in BUY if b != 'Mish' and not buyer_chats(b) and act7.get(b, 0) > 0]
+    out = [f"🧭 <b>Дисципліна команди</b> · {LNOW:%d.%m}"]
+    if idle: out.append("💤 Учора майже не крутили (проти звичного): " + ', '.join(esc(b) for b in idle))
+    if notconn: out.append("⚪️ Не підключені до бота (алерти не доходять): " + ', '.join(esc(b) for b in sorted(notconn, key=lambda b: -act7.get(b, 0))))
+    for l in act[2:]:                                   # bot activity block without money
+        l = re.sub(r' \(~\$[^)]*\)', '', l); l = re.sub(r' · після ігнорованих злилося ще [^\n]*', '', l)
+        out.append(l)
+    out.append("\n<i>Підписані шифром креативи — у повідомленні «🏷 Креативи за тегами» о 9:30.</i>")
+    for c in PM_W: OUT.append((c, '\n'.join(out)))
 
 def activity_block():
     """bot usage, reaction to ⚡ and blocked bot — for the head (7 days)"""
@@ -1846,6 +1869,7 @@ if __name__ == '__main__':
     log('bot server alive' if SERVER else 'bot server not running')
     for _c in (SRV.get('blocked') or {}): note_blocked(_c, {'error_code': 403, 'description': 'blocked (bot server)'})
     CREO_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
+    PM_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
     if SRV.get('alive') and not SERVER and once(f"srvdown:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
         _t = kyiv(SRV['alive'])
         send_head(f"⚠️ <b>Бот-сервер (Railway) не працює</b>{f' з {_t:%d.%m %H:%M}' if _t else ''}. Кнопки й AI-Андрій тимчасово відповідають раз на годину.\n👉 Найімовірніше, закінчився тариф або кредит Railway — поповни баланс у Railway → Settings → Plans / Billing. Якщо з оплатою все гаразд — напиши мені в Claude, перевірю логи.")
