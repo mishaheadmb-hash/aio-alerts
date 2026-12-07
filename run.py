@@ -636,21 +636,32 @@ def activity_block():
             out.append(f"{'🔴' if ok / a < 0.5 else '🟢'} {esc(n)}: {a} алертів, відреагував на {ok}" + (f" · після ігнорованих злилося ще {money(extra)}" if extra >= 20 else ''))
     return out if len(out) > 2 else []
 
+def cc_norm(cc):
+    """real country of the visit (AIO location_country_code): stats per country, not per campaign pool like ENG / WW"""
+    cc = (cc or '').strip().upper()
+    return 'GB' if cc == 'UK' else (cc if re.fullmatch(r'[A-Z]{2}', cc) else '?')
+
+GEO_POOLS = {'ENG': {'US', 'GB', 'CA', 'AU', 'NZ', 'IE', 'ZA'}, 'LATAM': {'MX', 'AR', 'CO', 'CL', 'BR', 'PE', 'EC', 'UY'},
+             'BALKAN': {'RS', 'HR', 'BA', 'SI', 'ME', 'MK', 'AL', 'BG'}}
+def geo_match(g, geo):
+    if not geo or geo == 'WW': return True
+    return g in GEO_POOLS[geo] if geo in GEO_POOLS else g == geo
+
 def cpl_data():
     """buyer × geo × offer, clicks D-10..D-4, with late arrivals: {(buyer, geo, offer): [ms, regs, purch, rev_fc]}"""
     a, b = TODAY - dt.timedelta(days=10), TODAY - dt.timedelta(days=4)
-    L = pivot(str(a), str(b), False, ['campaign_owner_uuid', 'campaign_uuid', 'destination_uuids[1]', 'created_at_day'])
-    names = campaign_names()
+    L = pivot(str(a), str(b), False, ['campaign_owner_uuid', 'campaign_uuid', 'location_country_code', 'destination_uuids[1]', 'created_at_day'])
+    for v in L: v['group_2'], v['cc'] = v['group_3'], v['group_2']
     grp = {}
-    for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_3']), []).append(v)
+    for v in L: grp.setdefault((v['group_0'], v['group_1'], v['cc'], v['group_4']), []).append(v)
     A = {}
-    for (o, c, day), rows in grp.items():
+    for (o, c, cc, day), rows in grp.items():
         age = (TODAY - dt.date.fromisoformat(day)).days
         none_ms = sum(gm(v, 'ms') for v in rows if v['group_2'] not in DM)
         real = [v for v in rows if v['group_2'] in DM and DM[v['group_2']][0] != 'IGN']
         R = sum(gm(v, 'r') for v in real)
-        gg = geo_of(names.get(c, ''))
-        if not gg or not real: continue
+        gg = cc_norm(cc)
+        if gg == '?' or not real: continue
         for v in real:
             k = (OW.get(o, o), gg, DM[v['group_2']][0]); x = A.setdefault(k, [0, 0, 0, 0])
             sh = gm(v, 'r') / R if R else 1 / len(real)
@@ -1109,12 +1120,13 @@ class QD:
     def cohort(s):
         if s._c is not None: return s._c
         a = TODAY - dt.timedelta(days=7)
-        L = pivot(str(a), str(TODAY), False, ['campaign_owner_uuid', 'campaign_uuid', 'destination_uuids[1]', 'created_at_day'])
+        L = pivot(str(a), str(TODAY), False, ['campaign_owner_uuid', 'campaign_uuid', 'location_country_code', 'destination_uuids[1]', 'created_at_day'])
+        for v in L: v['group_2'], v['cc'] = v['group_3'], v['group_2']          # dest -> group_2 (as before), country -> cc
         names = campaign_names()
         grp = {}
-        for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_3']), []).append(v)
+        for v in L: grp.setdefault((v['group_0'], v['group_1'], v['cc'], v['group_4']), []).append(v)
         A, C, D = {}, {}, {}; s.CU = {}; s.AD = {}; s.T0 = {}
-        for (o, c, day), rows in grp.items():
+        for (o, c, cc, day), rows in grp.items():
             n = OW.get(o)
             if n not in BUY: continue
             s.CU.setdefault(n, set()).add(c)
@@ -1123,7 +1135,7 @@ class QD:
             real = [v for v in rows if (v['group_2'] in DM and DM[v['group_2']][0] != 'IGN') or (v['group_2'] not in DM and has(v))]
             pure_ms = sum(gm(v, 'ms') for v in rows if v['group_2'] not in DM and not has(v))
             R = sum(gm(v, 'r') for v in real)
-            cn = names.get(c, '') or '?'; gg = geo_of(cn) or '?'
+            cn = names.get(c, '') or '?'; gg = cc_norm(cc)
             items = []
             for v in real:
                 sh = gm(v, 'r') / R if R else 1 / len(real)
@@ -1396,7 +1408,7 @@ def q_be(qd, n, arg=None, head=False):
     buyer, geo, dr, osub = parse_filters(arg or '', head)
     if head and buyer: n = buyer
     def ok(g, o):
-        return g != '?' and o != '?' and (not geo or g == geo) and (not dr or vert_of(o) == dr) and (not osub or any(w in o.lower() for w in osub))
+        return g != '?' and o != '?' and geo_match(g, geo) and (not dr or vert_of(o) == dr) and (not osub or any(w in o.lower() for w in osub))
     team = {}
     for (b, g, o), x in A10.items():
         if not ok(g, o): continue
@@ -1419,7 +1431,7 @@ def q_be(qd, n, arg=None, head=False):
                                "\n<i>Твої основні звʼязки за 10 днів:</i> " + ', '.join(f"{g} · {VSHORT.get(v, v)}" for g, v in opts)])
     flt = ' · '.join(x for x in [geo, dr, (f"«{' '.join(osub)}»" if osub else None)] if x) or 'усі'
     out = [f"⚖️ <b>Беззбиткова ціна реги · {_who(n)} · {esc(flt)}</b>",
-           "<i>по оферах, кліки D-10…D-4, з дольотами до 30 днів · беззбиткова — до скількох можна платити за регу; фактична — скільки платили (✅ дешевше за беззбиткову → у плюсі) · CPA — фактична ціна покупки (покупки на сьогодні, без майбутніх дольотів) і до скількох покупка окупається</i>"]
+           "<i>по оферах, кліки D-10…D-4, з дольотами до 30 днів · беззбиткова — до скількох можна платити за регу; фактична — скільки платили (✅ дешевше за беззбиткову → у плюсі) · гео — реальна країна візиту, не пул кампанії</i>"]
     keys = sorted(set(mine) | ({k for k, t in team.items() if not n} if not n else set()), key=lambda k: (vert_of(k[1]), k[0], -(mine.get(k) or team.get(k))[0]))
     cur = None; shown = 0
     for (g, o) in keys:
@@ -1437,7 +1449,7 @@ def q_be(qd, n, arg=None, head=False):
         now = f" · сьогодні ${td[0]/td[1]:.2f} {'✅' if td[0]/td[1] <= be else '⚠️'}" if td and td[1] >= 5 else ''
         cpl = x[0] / x[1]; r_ = roi(x[3], x[0])
         fact = f" · фактична ${cpl:.2f} {'✅' if cpl <= be else '❌'} (ROI {pct(r_)})"
-        out.append(f"• {esc(g)} · {esc(o)} — беззбиткова <b>${be:.2f}</b>{fact}" + (" · SPL (оплата за регу)" if spl else f" · approve {x[2]/x[1]*100:.1f}% · CPA ${x[0]/x[2]:.0f}, окупний до ~${x[3]/x[2]:.0f}") + now + src)
+        out.append(f"• {esc(g)} · {esc(o)} — беззбиткова <b>${be:.2f}</b>{fact}" + (" · SPL (оплата за регу)" if spl else f" · approve {x[2]/x[1]*100:.1f}%") + now + src)
         shown += 1
         if shown >= 15: break
     if shown == 0: out.append("\n" + ("У тебе за цим фільтром немає звʼязок із достатніми даними (від 40 рег і 3 покупок за D-10…D-4)." if n else "Замало даних по цьому фільтру (від 40 рег і 3 покупок за D-10…D-4)."))
@@ -1523,7 +1535,7 @@ def q_vs(qd, n):
         team = _sum([y for (b, g2, o2), y in A.items() if g2 == g and o2 == o])
         out.append(f"\n<b>{esc(g)} · {esc(o)}</b>")
         def row(lab, y, vb=None):
-            vs_ = V.get((vb, g)) if vb else None
+            vs_ = (V.get((vb, g)) or V.get((vb, '*'))) if vb else None
             vtxt = f" · відео {vs_[1]/vs_[0]*100:.0f}%" if vs_ and vs_[0] >= 50 else ''
             return f"{lab}: CPL ${y[0]/max(y[1],1):.2f}{_apx(y)} · ROI <b>{pct(roi(y[3], y[0]))}</b> · {money(y[0])}{vtxt}"
         out.append(row('👤 ти', x, n))
@@ -1533,7 +1545,7 @@ def q_vs(qd, n):
             tips = []
             if y[0] / max(y[1], 1) < 0.85 * x[0] / max(x[1], 1): tips.append('рега в нього дешевша — дивись креативи/аудиторію')
             if _apx(x) != ' · SPL' and y[2] / max(y[1], 1) > 1.15 * x[2] / max(x[1], 1): tips.append('approve вищий — якісніший трафік (плейсменти, вік)')
-            vm, vb_ = V.get((n, g)), V.get((b, g))
+            vm, vb_ = V.get((n, g)) or V.get((n, '*')), V.get((b, g)) or V.get((b, '*'))
             if vm and vb_ and vm[0] >= 50 and vb_[0] >= 50 and abs(vm[1] / vm[0] - vb_[1] / vb_[0]) >= 0.3:
                 tips.append(f"у нього {'більше' if vb_[1]/vb_[0] > vm[1]/vm[0] else 'менше'} відео — спробуй {'відео' if vb_[1]/vb_[0] > vm[1]/vm[0] else 'статику'}")
             if tips and r_ > roi(x[3], x[0]): out.append('   ↳ ' + '; '.join(tips))
