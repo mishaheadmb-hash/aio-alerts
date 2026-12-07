@@ -342,6 +342,20 @@ def on_start(chat, fr, n):
         for h in R.HEADS: send(h, f"❓ Боту написав <b>{R.esc(full)}</b> (@{R.esc(fr.get('username') or '—')}), але я не можу зіставити його з баєром в AIO. Напиши мені в Claude, хто це.")
     send(chat, "👋 Привіт! Я ще не знайшов тебе серед баєрів в AIO. Хед підключить тебе найближчим часом.")
 
+WELCOME_LATER = []
+def resolve_unmatched():
+    """retry matching chats that wrote before they were known (e.g. after manual_chats was updated)"""
+    out = []
+    for chat, desc in list(SS.get('unmatched', {}).items()):
+        mm = re.match(r'@(\S+)\s+«(.*)»', desc or '')
+        if not mm: continue
+        u, full = mm.group(1), mm.group(2)
+        n = R.match_buyer(None if u == '—' else u, full)
+        if n:
+            SS['chats'].setdefault(n, []).append(int(chat)); SS['unmatched'].pop(chat, None); DIRTY[0] = True
+            out.append((chat, n, u, full))
+    return out
+
 def handle(m):
     ch = m.get('chat') or {}; fr = m.get('from') or {}
     if ch.get('type') != 'private' or fr.get('is_bot'): return
@@ -395,10 +409,14 @@ def main():
     R.refresh_time()
     SS.update(load_srv())
     log('srv state', {k: (len(v) if isinstance(v, (list, dict)) else v) for k, v in SS.items()})
+    WELCOME_LATER.extend(resolve_unmatched())
     R.tg('deleteWebhook')
     R.tg('setMyCommands', commands=json.dumps([{'command': c, 'description': d} for c, d in R.QCMDS], ensure_ascii=False))
     save_srv()                                              # heartbeat: the hourly run stops reading updates
     threading.Thread(target=saver, daemon=True).start()
+    for chat, n, u, full in WELCOME_LATER:
+        send(chat, f"✅ Привіт, {R.esc(n)}! Знайшов тебе — тепер сюди приходять алерти по твоїх кампаніях в AIO.\n\n" + MENU_SRV, R.KB)
+        for h in R.HEADS: send(h, f"✅ <b>{R.esc(n)}</b> підключився до бота (@{R.esc(u)}, «{R.esc(full)}»)")
     try: CACHE.get()
     except Exception: traceback.print_exc()
     off = None
