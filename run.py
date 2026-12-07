@@ -1419,7 +1419,7 @@ def q_be(qd, n, arg=None, head=False):
                                "\n<i>Твої основні звʼязки за 10 днів:</i> " + ', '.join(f"{g} · {VSHORT.get(v, v)}" for g, v in opts)])
     flt = ' · '.join(x for x in [geo, dr, (f"«{' '.join(osub)}»" if osub else None)] if x) or 'усі'
     out = [f"⚖️ <b>Беззбиткова ціна реги · {_who(n)} · {esc(flt)}</b>",
-           "<i>по оферах, кліки D-10…D-4, з дольотами до 30 днів · рега дешевша за беззбиткову → тримай, навіть якщо ROI зараз у мінусі</i>"]
+           "<i>по оферах, кліки D-10…D-4, з дольотами до 30 днів · беззбиткова — до скількох можна платити за регу; фактична — скільки платили (✅ дешевше за беззбиткову → у плюсі) · CPA — фактична ціна покупки (покупки на сьогодні, без майбутніх дольотів) і до скількох покупка окупається</i>"]
     keys = sorted(set(mine) | ({k for k, t in team.items() if not n} if not n else set()), key=lambda k: (vert_of(k[1]), k[0], -(mine.get(k) or team.get(k))[0]))
     cur = None; shown = 0
     for (g, o) in keys:
@@ -1435,7 +1435,9 @@ def q_be(qd, n, arg=None, head=False):
         be = x[3] / x[1]; spl = is_spl(x)
         td = T0.get((n, g, o)) if n else None
         now = f" · сьогодні ${td[0]/td[1]:.2f} {'✅' if td[0]/td[1] <= be else '⚠️'}" if td and td[1] >= 5 else ''
-        out.append(f"• {esc(g)} · {esc(o)} — до <b>${be:.2f}</b> за регу" + (" · SPL (оплата за регу)" if spl else f" · CPA ${x[0]/x[2]:.0f} · approve {x[2]/x[1]*100:.1f}%") + now + src)
+        cpl = x[0] / x[1]; r_ = roi(x[3], x[0])
+        fact = f" · фактична ${cpl:.2f} {'✅' if cpl <= be else '❌'} (ROI {pct(r_)})"
+        out.append(f"• {esc(g)} · {esc(o)} — беззбиткова <b>${be:.2f}</b>{fact}" + (" · SPL (оплата за регу)" if spl else f" · approve {x[2]/x[1]*100:.1f}% · CPA ${x[0]/x[2]:.0f}, окупний до ~${x[3]/x[2]:.0f}") + now + src)
         shown += 1
         if shown >= 15: break
     if shown == 0: out.append("\n" + ("У тебе за цим фільтром немає звʼязок із достатніми даними (від 40 рег і 3 покупок за D-10…D-4)." if n else "Замало даних по цьому фільтру (від 40 рег і 3 покупок за D-10…D-4)."))
