@@ -1566,29 +1566,47 @@ def q_combo(qd, n, arg=None, head=False):
 
 OFFER_VISITS = '7fa64203-8bb5-4a65-b5ea-6025db403265'
 def q_adv(qd, n, arg=None, head=False):
-    """advertiser × country for the last 30 days, as in AIO (event time): visits, CR (reg/visit), EPC (revenue/visit), approve, $ per purchase"""
+    """advertiser × country, last 30 days, fact without late arrivals (only these days' clicks): spend, ROI, EPC (revenue/offer visit),
+    approve, $ per purchase. PWA spend without a destination is allocated to offers by registrations."""
     if getattr(qd, '_adv', None) is None:
-        L = pivot(str(TODAY - dt.timedelta(days=30)), str(TODAY - dt.timedelta(days=1)), True, ['advertiser_uuids[1]', 'location_country_code', 'created_at_day'])
+        L = []
+        for i in range(3):                                # periods over ~10 days are split (AIO 'Wrong query' on long ranges)
+            b = TODAY - dt.timedelta(days=1 + 10 * i); a = b - dt.timedelta(days=9)
+            L += pivot(str(a), str(b), False, ['campaign_uuid', 'location_country_code', 'destination_uuids[1]', 'created_at_day'])
+        grp = {}
+        for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_3']), []).append(v)
         A = {}
-        for v in L:
-            x = A.setdefault((ADV.get(v['group_0'], v['group_0'][:8]), cc_norm(v['group_1'])), [0, 0, 0, 0])
-            x[0] += v.get(OFFER_VISITS, 0) or 0; x[1] += gm(v, 'r'); x[2] += gm(v, 'p'); x[3] += gm(v, 'rev')
+        for (c, cc, day), rows in grp.items():
+            has = lambda v: gm(v, 'r') or gm(v, 'p') or gm(v, 'rev')
+            real = [v for v in rows if v['group_2'] in DM and DM[v['group_2']][0] != 'IGN' and has(v)]
+            pure = sum(gm(v, 'ms') for v in rows if v not in real)
+            Rg = sum(gm(v, 'r') for v in real)
+            for v in real:
+                of = DM[v['group_2']][0]; m_ = re.match(r'(d\d+)', of); adv = m_.group(1) if m_ else of
+                x = A.setdefault((adv, cc_norm(cc)), [0] * 5)
+                x[0] += gm(v, 'ms') + pure * (gm(v, 'r') / Rg if Rg else 1 / len(real))
+                x[1] += v.get(OFFER_VISITS, 0) or 0; x[2] += gm(v, 'r'); x[3] += gm(v, 'p'); x[4] += gm(v, 'rev')
         qd._adv = A
     A = qd._adv
+    names = {}
+    for u, code in ADV.items():
+        m_ = re.match(r'(d\d+)', code)
+        if m_: names[m_.group(1)] = code
     buyer, geo, dr, osub = parse_filters(arg or '', head)
-    def ok(adv, g): return geo_match(g, geo) and (not osub or any(w in adv.lower() for w in osub))
+    def ok(adv, g): return geo_match(g, geo) and (not osub or any(w in names.get(adv, adv).lower() or w == adv for w in osub))
     tot = {}
     for (adv, g), x in A.items():
-        if not ok(adv, g) or x[3] < 300: continue
-        t = tot.setdefault(adv, [0] * 4)
-        for i in range(4): t[i] += x[i]
+        if not ok(adv, g): continue
+        t = tot.setdefault(adv, [0] * 5)
+        for i in range(5): t[i] += x[i]
     flt = ' · '.join(x for x in [geo, ' '.join(osub) if osub else None] if x) or 'усі'
-    out = [f"🤝 <b>Рекламодавці · {esc(flt)}</b> <i>(30 днів, як в AIO за часом події; CR = реги/візити, EPC = дохід/візит на офер, approve = покупки/реги)</i>"]
-    for adv, t in sorted(tot.items(), key=lambda kv: -kv[1][3])[:10]:
-        out.append(f"\n<b>{esc(adv)}</b> — ${t[3]:,.0f} · {t[2]} пок. · CR {t[1]/max(t[0],1)*100:.1f}% · EPC ${t[3]/max(t[0],1):.2f} · approve {t[2]/max(t[1],1)*100:.1f}% · ${t[3]/max(t[2],1):.0f}/пок.".replace(',', ' '))
-        geos = sorted([(x[3], g, x) for (a2, g), x in A.items() if a2 == adv and ok(a2, g) and x[0] >= 1000], reverse=True)[:8]
-        for _, g, x in geos:
-            out.append(f"   {g}: {x[0]:,} віз. · CR {x[1]/max(x[0],1)*100:.1f}% · EPC ${x[3]/max(x[0],1):.2f} · approve {x[2]/max(x[1],1)*100:.1f}% · ${x[3]/max(x[2],1):.0f}/пок.".replace(',', ' '))
+    ln = lambda x: f"{money(x[0])} · ROI <b>{pct(roi(x[4], x[0]))}</b> · EPC ${x[4]/max(x[1],1):.2f} · approve {x[3]/max(x[2],1)*100:.1f}% · ${x[4]/max(x[3],1):.0f}/пок."
+    out = [f"🤝 <b>Рекламодавці · {esc(flt)}</b> <i>(30 днів, факт без дольотів)</i>"]
+    for adv, t in sorted(tot.items(), key=lambda kv: -kv[1][0])[:8]:
+        if t[0] < 300: continue
+        out.append(f"\n<b>{esc(names.get(adv, adv))}</b> — " + ln(t))
+        geos = sorted([(x[0], g, x) for (a2, g), x in A.items() if a2 == adv and ok(a2, g) and x[0] >= 1000], reverse=True)[:4]
+        out += [f"   {g}: " + ln(x) for _, g, x in geos]
     if len(out) == 1: out.append("Немає даних за цим фільтром.")
     return out
 
