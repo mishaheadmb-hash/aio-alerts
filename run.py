@@ -181,12 +181,20 @@ def srv_state():
         log('srv state read error', e); return {}
 
 def srv_alive(st2):
-    try: return (NOW - dt.datetime.fromisoformat(st2['alive'])).total_seconds() < 1200
+    try: return (NOW - dt.datetime.fromisoformat(st2['alive'])).total_seconds() < 1800     # heartbeat every 10 min
     except Exception: return False
 
 def put_doc(fn, name, caption, old_doc=None):
     """upload a state file into the head chat: replace the old message's document in place (no new message, no
     notification); send a new message only when there is nothing to edit. Returns {'fid','doc'} or None."""
+    import subprocess
+    for _try in range(3):
+        res = _put_doc(fn, name, caption, old_doc)
+        if res: return res
+        time.sleep(5)
+    return None
+
+def _put_doc(fn, name, caption, old_doc=None):
     import subprocess
     if old_doc:
         r = subprocess.run(['curl', '-sS', '-m', '60', f"https://api.telegram.org/bot{CFG['tg_token']}/editMessageMedia", '-F', f"chat_id={CFG['head_chat']}",

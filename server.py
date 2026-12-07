@@ -47,7 +47,7 @@ def save_srv():
     if not pmid or 'fid' not in cur: log('no pinned state yet'); return
     old = (cur.get('srv') or {}).get('doc') or (SS['docs'][-1] if SS.get('docs') else None)
     new = R.put_doc(fn, 'aio_bot_state.json', '🤖 службовий файл бота (оновлюється сам)', old)
-    if not new: log('srv save failed'); return
+    if not new: log('srv save failed'); return False
     cur, pmid = R.pinned_ptr()                     # re-read right before the edit (the hourly run may have just changed it)
     cur['srv'] = new
     R.tg('editMessageText', chat_id=HEADC, message_id=pmid, text=R.HEAD + R.TAG2 + json.dumps(cur))
@@ -56,6 +56,7 @@ def save_srv():
             if d_ != new['doc']: R.tg('deleteMessage', chat_id=HEADC, message_id=d_)
         SS['docs'] = [new['doc']]
         DIRTY[0] = False
+    return True
 
 # ---------------- AIO data cache ----------------
 class Cache:
@@ -472,8 +473,9 @@ def saver():
     last = 0
     while True:
         time.sleep(30)
-        if DIRTY[0] == 'now' or time.time() - last > 900:
-            try: save_srv(); last = time.time()
+        if DIRTY[0] == 'now' or time.time() - last > 600:          # heartbeat every 10 min; a failed save is retried in 30 s
+            try:
+                if save_srv(): last = time.time()
             except Exception: traceback.print_exc()
 
 def main():
