@@ -319,6 +319,7 @@ PM_TOOLS = {'kb_search', 'kb_read', 'web_search'}
 def role_of(u): return (WATCH.get(u) or {}).get('role', 'creo')
 def wtools(role): return PM_TOOLS if role == 'pm' else DES_TOOLS if role == 'designer' else MENT_TOOLS if role == 'mentor' else CREO_TOOLS
 def buyers_of(u): return set((WATCH.get(u) or {}).get('buyers') or [])
+MSELF = {v['self']: (v.get('name'), set(v.get('buyers') or [])) for v in WATCH.values() if v.get('role') == 'mentor' and v.get('self')}   # buyer account -> mentor
 def buyers_of_name(nm): return next((set(v.get('buyers') or []) for v in WATCH.values() if v.get('name') == nm), set())
 def code_of(u): return (WATCH.get(u) or {}).get('code')
 def code_of_name(nm): return next((v.get('code') for v in WATCH.values() if v.get('name') == nm), '?')
@@ -386,6 +387,9 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
         ctx = (f"Співрозмовник: {who} (не баєр). Допомагай з креативами: механіки, ТЗ, ідеї під правила Meta, аналіз того, які креативи тягнуть і зливають. "
                "Інструмент creatives показує креативи всієї команди (або конкретного баєра через buyer). Фінансові деталі баєрів (профіт, payout) не розкривай — лише ефективність креативів. "
                f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
+    if not watcher and n in MSELF:
+        ctx += (f" Він також наставник баєрів: {', '.join(sorted(MSELF[n][1], key=str.lower))} — веде й контролює їх. Щоб подивитись когось із них, передавай buyer у інструменти даних; "
+                "custom_report охоплює його самого і цих баєрів (group_by buyer для порівняння). Про інших баєрів команди даних не давай.")
     msgs = [*HIST.get(chat, []), {'role': 'user', 'content': text}]
     tools = TOOLS if WEB else [t for t in TOOLS if t.get('name') != 'web_search']
     if watcher: tools = [t for t in tools if t.get('name') in wtools(role)]
@@ -408,6 +412,8 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
                     if watcher and role == 'designer' and b.name == 'my_creatives':
                         try: out = plain(R.q_des(code_of_name(watcher), (b.input or {}).get('days') or 7)[0])
                         except Exception as e: out = f"Помилка даних: {e}"
+                    elif not watcher and n in MSELF and b.name in MENT_TOOLS and (b.name == 'custom_report' or (b.input or {}).get('buyer')):
+                        out = mentor_tool(b.name, dict(b.input or {}), MSELF[n][1] | {n})
                     elif watcher and role == 'mentor' and b.name in MENT_TOOLS:
                         out = mentor_tool(b.name, dict(b.input or {}), buyers_of_name(watcher))
                     else: out = run_tool(b.name, b.input or {}, n, head) if (not watcher or b.name in wtools(role)) else "Недоступно."

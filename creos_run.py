@@ -181,7 +181,11 @@ try:
                 cur += [i for i in ids if str(i) not in {str(x) for x in cur}]
             CREO_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
             PM_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
-            MENT_W = {str(c_): set(CFG['watchers'][u].get('buyers') or []) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'mentor'}
+            for u, w_ in (CFG.get('watchers') or {}).items():
+                if w_.get('role') != 'mentor': continue
+                v_ = (srv.get('watchers') or {}).get(u)
+                cs_ = [v_] if v_ else (state_chats.get(w_.get('self')) or [])
+                for c_ in (cs_ if isinstance(cs_, list) else [cs_]): MENT_W.setdefault(str(c_), set()).update(set(w_.get('buyers') or []) - {w_.get('self')})
             DES_W = {CFG['watchers'][u]['code']: str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'designer'}
 except Exception as e: print('state read', e)
 

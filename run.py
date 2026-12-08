@@ -2034,7 +2034,11 @@ if __name__ == '__main__':
     for _c in (SRV.get('blocked') or {}): note_blocked(_c, {'error_code': 403, 'description': 'blocked (bot server)'})
     CREO_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
     PM_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
-    MENT_W.clear(); MENT_W.update({str(c): set(CFG['watchers'][u].get('buyers') or []) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'mentor'})
+    MENT_W.clear()
+    for _u, _w in (CFG.get('watchers') or {}).items():          # mentor = watcher chat, or the chat(s) of the mentor's own buyer account
+        if _w.get('role') != 'mentor': continue
+        _cs = [str((SRV.get('watchers') or {}).get(_u))] if (SRV.get('watchers') or {}).get(_u) else buyer_chats(_w.get('self'))
+        for _c in _cs: MENT_W.setdefault(_c, set()).update(set(_w.get('buyers') or []) - {_w.get('self')})
     DES_W.clear(); DES_W.update({(CFG['watchers'][u]).get('code'): str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'designer'})
     if SRV.get('alive') and not SERVER and once(f"srvdown:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
         _t = kyiv(SRV['alive'])
