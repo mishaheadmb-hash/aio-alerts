@@ -234,6 +234,9 @@ def set_state(st, mid):
 
 OUT = []   # (chat, text)
 PM_W = []     # chats of the project manager (discipline digest)
+DES_W = {}    # designer code (D1…) -> chat
+import creo_tags as CT
+CT.DESIGNERS.update({v['code']: v.get('name') for v in CFG.get('watchers', {}).values() if v.get('role') == 'designer' and v.get('code')})
 CREO_W = []   # chats of creative watchers (designers' team lead), from the bot server state
 CREO_KINDS = ('⚡', '🚷', '📈', '🧪')
 def copy_creo(name, text):
@@ -818,6 +821,15 @@ def hourly_rejects(ads):
     for n, lst in byb.items():
         lines = [f"• {esc(((x.get('facebook_adset') or {}).get('name') or '?')[:40])} · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i> · сьогодні {money(x.get('spend'))} · {mv(x,'p')} пок." for x in sorted(lst, key=lambda x: -(x.get('spend') or 0))[:12]]
         send_to_buyer(n, f"🚷 <b>Оголошення з витратами потрапили в реджект / With Issues: {len(lst)}</b> · {esc(n)}\n" + '\n'.join(lines) + "\n👉 Якщо це топові пачки — перезалий або подай апеляцію, поки не впали обсяги")
+    # designers: rejects of creatives signed with their code
+    byd = {}
+    for n, lst in byb.items():
+        for x in lst:
+            t = CT.parse((x.get('_identity') or {}).get('name')) or CT.parse((x.get('facebook_adset') or {}).get('name'))
+            if t and t['maker'] in DES_W: byd.setdefault(t['maker'], []).append((n, x, t))
+    for code, lst in byd.items():
+        lines = [f"• {esc(t['code'])} · баєр {esc(n)} · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i>\n   <i>{esc(CT.label(dict(t, maker=None)))}</i>" for n, x, t in lst[:12]]
+        OUT.append((DES_W[code], f"🚷 <b>Твої креативи потрапили в реджект: {len(lst)}</b>\n" + '\n'.join(lines) + "\n👉 Подивись, що могло не пройти політику Meta (текст, оголеність, «до/після», обіцянки), і підготуй чисту версію. Підказку можна спитати тут у AI-Андрія."))
 
 def hourly_react(ads):
     """did the buyer react to ⚡? spend added to the pack within 2–3 h after the alert (< $20 = cut / paused)"""
@@ -1093,6 +1105,7 @@ def cb_text(data):
     if data.startswith('q:'): return QBTN_INV.get(data[2:], '/menu')
     if data.startswith('be:'): return '⚖️ ' + data[3:]
     if data == 'w:creos': return '🖼 Креативи команди'
+    if data.startswith('w:my'): return '🎨 Мої креативи' + (' ' + data[4:] if data[4:] else '')
     return '/menu'
 MENU_TXT = ("🤖 <b>Питай бота про свою статистику</b>\nНатисни кнопку під цим повідомленням (меню завжди відкривається командою /menu або кнопкою «☰ Меню» під відповіддю) або напиши питання своїми словами (наприклад «чому я в мінусі», «топ гео»).\n"
             "⏱ Відповідь приходить з найближчою щогодинною перевіркою — до години.\n\n"
@@ -1368,6 +1381,21 @@ def q_minus(qd, n):
            'var': "👉 Показники нормальні — дай звʼязці ще 1–2 дні, покупки можуть долетіти."}.get(main)
     if tip: out += ["", tip]
     return out
+
+_DES = {}
+def q_des(code, days=7):
+    """designer's own creatives (by code at the end of the cipher) over N days, all buyers"""
+    days = max(1, min(int(days or 7), 30))
+    if days not in _DES or (days != 7 and time.time() - _DES[days][0] > 1200): des_fetch(days)   # 7 days is refreshed in the background by the bot server
+    return CT.designer_report(_DES[days][1], code, CFG.get('creo_factor', 1.12), days)
+
+def des_fetch(days=7):
+    if True:
+        raw = fbtable('Facebook\\Ads', str(TODAY - dt.timedelta(days=days - 1)), str(TODAY), 10, list(MET.values()), max_pages=12)
+        rows = [{'o': (x.get('owner') or {}).get('name') or '?', 'ad': (x.get('_identity') or {}).get('name'), 'set': (x.get('facebook_adset') or {}).get('name'),
+                 'ms': x.get('spend') or 0, 'rev': mv(x, 'rev'), 'p': mv(x, 'p'), 'r': mv(x, 'r'), 'status': x.get('status'),
+                 'th': (x.get('_identity') or {}).get('thumbnail_url') or (x.get('_identity') or {}).get('preview_image')} for x in raw]
+        _DES[days] = (time.time(), rows)
 
 def q_creos(qd, n):
     ag = {}
@@ -2001,6 +2029,7 @@ if __name__ == '__main__':
     for _c in (SRV.get('blocked') or {}): note_blocked(_c, {'error_code': 403, 'description': 'blocked (bot server)'})
     CREO_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
     PM_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
+    DES_W.clear(); DES_W.update({(CFG['watchers'][u]).get('code'): str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'designer'})
     if SRV.get('alive') and not SERVER and once(f"srvdown:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
         _t = kyiv(SRV['alive'])
         send_head(f"⚠️ <b>Бот-сервер (Railway) не працює</b>{f' з {_t:%d.%m %H:%M}' if _t else ''}. Кнопки й AI-Андрій тимчасово відповідають раз на годину.\n👉 Найімовірніше, закінчився тариф або кредит Railway — поповни баланс у Railway → Settings → Plans / Billing. Якщо з оплатою все гаразд — напиши мені в Claude, перевірю логи.")

@@ -265,6 +265,8 @@ TOOLS = [
     T('find_pack', 'Знайти пачку за частиною назви: сьогодні, учора, беззбиткова, розбивка по креативах.', {'name': {'type': 'string'}}, ['name']),
     T('ad_accounts', 'Рекламні кабінети: бани за добу, Unsettled (оплата), закінчується баланс.'),
     T('team_ranking', 'Лише для хеда/СЕО: рейтинг баєрів за профітом за 7 днів.'),
+    {'name': 'my_creatives', 'description': 'Лише для дизайнера: статистика його креативів (за тегом у шифрі) — по кожному креативу спенд, покупки, ROI з дольотами, у скількох баєрів/пачок, реджекти, теги; що заходить, що ні.',
+     'input_schema': {'type': 'object', 'properties': {'days': {'type': 'integer', 'description': '7 (за замовчуванням) або до 30'}}}},
     {'name': 'kb_search', 'description': 'Пошук по базі знань Андрія (принципи, стандарти команди, FAQ, конспекти, інструменти, транскрибації). Кілька варіантів слова через |, напр. "лукалайк|lookalike|LAL". folder — опційно: principles.md, team/, faq/, lessons/, tools/, docs/, links/, api/, raw/.',
      'input_schema': {'type': 'object', 'properties': {'query': {'type': 'string'}, 'folder': {'type': 'string'}}, 'required': ['query']}},
     {'name': 'kb_read', 'description': 'Прочитати файл бази Андрія (шлях відносно references/) з рядка start, до 220 рядків.',
@@ -300,14 +302,27 @@ def run_tool(name, inp, n, head):
 HIST = {}; LAST_COST = {}
 WATCH = {k.lower().lstrip('@'): v for k, v in R.CFG.get('watchers', {}).items()}     # non-buyers: e.g. designers' team lead
 CREO_TOOLS = {'creatives', 'kb_search', 'kb_read', 'web_search'}
+DES_TOOLS = {'my_creatives', 'kb_search', 'kb_read', 'web_search'}
 PM_TOOLS = {'kb_search', 'kb_read', 'web_search'}
 def role_of(u): return (WATCH.get(u) or {}).get('role', 'creo')
-def wtools(role): return PM_TOOLS if role == 'pm' else CREO_TOOLS
+def wtools(role): return PM_TOOLS if role == 'pm' else DES_TOOLS if role == 'designer' else CREO_TOOLS
+def code_of(u): return (WATCH.get(u) or {}).get('code')
+def code_of_name(nm): return next((v.get('code') for v in WATCH.values() if v.get('name') == nm), '?')
+KB_D = json.dumps({'inline_keyboard': [[{'text': '🎨 Мої креативи · 7 днів', 'callback_data': 'w:my'}, {'text': '30 днів', 'callback_data': 'w:my30'}]]}, ensure_ascii=False)
 KB_W = json.dumps({'inline_keyboard': [[{'text': '🖼 Креативи команди', 'callback_data': 'w:creos'}]]}, ensure_ascii=False)
 def watcher_of(chat):
     return next((u for u, c in (SS.get('watchers') or {}).items() if str(c) == str(chat)), None)
 def welcome_watcher(chat, u):
     nm = WATCH.get(u, {}).get('name') or u
+    if role_of(u) == 'designer':
+        code = code_of(u)
+        send(chat, f"✅ Привіт, {R.esc(nm)}! Ти підключений як дизайнер, твій тег у шифрі — <b>{code}</b>.\n\n"
+                   f"Сюди приходитиме статистика саме твоїх креативів — тих, де в кінці шифру стоїть <b>{code}</b>, напр. <code>2026-12-08_Konor_de_S12-R-F-AS_{code}</code>:\n"
+                   "• щоранку о 9:30 — які твої креативи 🟢 заходять, 🟡 в нулі, 🔴 не заходять (спенд, покупки, ROI, у скількох баєрів), з превʼю;\n"
+                   "• протягом дня — 🚷 якщо твій креатив потрапив у реджект Meta.\n\n"
+                   "Кнопка нижче — твої креативи будь-коли. Можна й питати своїми словами (ідеї, механіки, що не пройде політику Meta) — відповідає AI-Андрій.", KB_D)
+        for h in R.HEADS: send(h, f"✅ Дизайнер <b>{R.esc(nm)}</b> (@{R.esc(u)}, {code}) підключився до бота")
+        return
     if role_of(u) == 'pm':
         send(chat, f"✅ Привіт, {R.esc(nm)}! Ти підключений як проджект-менеджер команди.\n\n"
                    "Щоранку о 9:30 сюди приходитиме «🧭 Дисципліна команди»: хто не крутить, хто не підключився до бота, хто ігнорує алерти «пачка зливає», хто не користується ботом і хто не підписує креативи шифром.\n\n"
@@ -336,6 +351,10 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
         ctx = (f"Співрозмовник: {who} (не баєр). Допомагай з процесами й стандартами dating-команди: як прийнято звітувати, тестовий сетап, таблиця запусків, ТЗ дизайнеру, масштабування, бани й інфраструктура, правила Meta. "
                "Доступу до цифр баєрів і кампаній у тебе в цій розмові немає — не вигадуй цифри, за ними — до хеда. "
                f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
+    elif watcher and role == 'designer':
+        ctx = (f"Співрозмовник: дизайнер креативів {watcher} (не баєр), його тег у шифрі креативів — {code_of_name(watcher)}. Допомагай з креативами: механіки, ТЗ, ідеї під правила Meta, чому креатив міг потрапити в реджект, що з його креативів заходить і чому. "
+               "Інструмент my_creatives показує статистику ЛИШЕ його креативів (за шифром), за 7 або 30 днів. Фінансові деталі баєрів (профіт, payout, загальні цифри баєрів) не розкривай. "
+               f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
     elif watcher:
         ctx = (f"Співрозмовник: {who} (не баєр). Допомагай з креативами: механіки, ТЗ, ідеї під правила Meta, аналіз того, які креативи тягнуть і зливають. "
                "Інструмент creatives показує креативи всієї команди (або конкретного баєра через buyer). Фінансові деталі баєрів (профіт, payout) не розкривай — лише ефективність креативів. "
@@ -358,7 +377,10 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
             res = []
             for b in resp.content:
                 if b.type == 'tool_use':
-                    out = run_tool(b.name, b.input or {}, n, head) if (not watcher or b.name in wtools(role)) else "Недоступно."
+                    if watcher and role == 'designer' and b.name == 'my_creatives':
+                        try: out = plain(R.q_des(code_of_name(watcher), (b.input or {}).get('days') or 7)[0])
+                        except Exception as e: out = f"Помилка даних: {e}"
+                    else: out = run_tool(b.name, b.input or {}, n, head) if (not watcher or b.name in wtools(role)) else "Недоступно."
 
                     log('tool', b.name, json.dumps(b.input, ensure_ascii=False)[:120], len(out))
                     res.append({'type': 'tool_result', 'tool_use_id': b.id, 'content': out[:14000]})
@@ -463,7 +485,18 @@ def handle(m):
 
 def handle_watcher(chat, w, text):
     if text.split('@')[0] == '/start': return welcome_watcher(chat, w)
-    role = role_of(w); kbw = None if role == 'pm' else KB_W
+    role = role_of(w); kbw = None if role == 'pm' else KB_D if role == 'designer' else KB_W
+    if role == 'designer' and text.startswith('🎨 Мої креативи'):
+        days = 30 if '30' in text else 7
+        with SS_LOCK: SS['qlog'].append({'d': str(R.TODAY), 'h': R.LNOW.hour, 'n': 'W:' + w, 'q': 'mycreos'}); DIRTY[0] = True
+        with Typing(chat):
+            try: lines, photos = R.q_des(code_of(w), days)
+            except Exception:
+                traceback.print_exc(); return send(chat, "⚠️ Зараз не вийшло зібрати статистику. Спробуй за кілька хвилин.", kbw)
+        for th, cap in photos[:5]:
+            r_ = R.tg('sendPhoto', chat_id=chat, photo=th, caption=cap[:1020], parse_mode='HTML')
+            if not r_.get('ok'): log('photo fail', r_.get('description'))
+        return send(chat, '\n'.join(lines)[:4000], kbw)
     direct_ = role != 'pm' and (text == '🖼 Креативи команди' or text.split('@')[0] == '/creos')
     with SS_LOCK:
         SS['qlog'].append({'d': str(R.TODAY), 'h': R.LNOW.hour, 'n': 'W:' + w, 'q': 'creos' if direct_ else 'llm', **({} if direct_ else {'t': text[:200]})}); DIRTY[0] = True
@@ -514,6 +547,12 @@ def main():
         for h in R.HEADS: send(h, f"✅ <b>{R.esc(n)}</b> підключився до бота (@{R.esc(u)}, «{R.esc(full)}»)")
     try: CACHE.get()
     except Exception: traceback.print_exc()
+    def des_loop():
+        while True:
+            try: R.refresh_time(); R.des_fetch(7); log('designer data refreshed', len(R._DES[7][1]))
+            except Exception: traceback.print_exc()
+            time.sleep(1800)
+    if any(v.get('role') == 'designer' for v in WATCH.values()): threading.Thread(target=des_loop, daemon=True).start()
     off = None
     log('polling, model', MODEL, 'web', WEB)
     while True:

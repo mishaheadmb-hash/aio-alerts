@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import creo_tags as CT
+CT.DESIGNERS.update({v['code']: v.get('name') for v in CFG.get('watchers', {}).values() if v.get('role') == 'designer' and v.get('code')})
 
 CFG = {}
 for a in sys.argv[1:]:
@@ -164,7 +165,7 @@ if not DRY and 0 < _wait < 3600:
     time.sleep(min(_wait, 140))
     if (_send_at - dt.datetime.now(KYIV)).total_seconds() > 0: print('CONTINUE (waiting for 09:30)'); sys.exit(0)
 
-state_chats = {}; CREO_W = []; PM_W = []
+state_chats = {}; CREO_W = []; PM_W = []; DES_W = {}
 try:
     pm = (tg('getChat', chat_id=HEADCHAT).get('result') or {}).get('pinned_message') or {}
     t = pm.get('text') or ''
@@ -180,6 +181,7 @@ try:
                 cur += [i for i in ids if str(i) not in {str(x) for x in cur}]
             CREO_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
             PM_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
+            DES_W = {CFG['watchers'][u]['code']: str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'designer'}
 except Exception as e: print('state read', e)
 
 def deliver(chat, items_kinds, o):
@@ -215,7 +217,7 @@ def tag_report():
         b = per.setdefault(x['o'], [0, 0]); b[0] += x['ms']
         if not t: continue
         b[1] += x['ms']; tagged += x['ms']
-        keys = [('Формат', t['fmt']), ('Хто робив', {'D': 'дизайнер', 'B': 'баєр'}.get(t['maker'], 'не вказано')), ('Шаблон', 'без шаблону' if not t['tpl'] else f"шаблон {t['tpl']}")]
+        keys = [('Формат', t['fmt']), ('Хто робив', CT.maker_label(t['maker'])), ('Шаблон', 'без шаблону' if not t['tpl'] else f"шаблон {t['tpl']}")]
         keys += [(cat, lab) for cat, labs in t['tags'].items() for lab in labs]
         for k in keys:
             a = agg.setdefault(k, [0, 0, 0, 0]); a[0] += x['ms']; a[1] += x['rev'] * FAC; a[2] += x['p']; a[3] += x['r']
@@ -247,6 +249,15 @@ try:
         if DRY: print('---- TAGS TO', h, '\n' + TR); continue
         tg('sendMessage', chat_id=h, text=TR[:4000], parse_mode='HTML')
 except Exception as e: print('tag report error', e)
+# designers: each gets the stats of their own creatives (code at the end of the cipher)
+for code, ch in DES_W.items():
+    try:
+        lines, photos = CT.designer_report(st['rows'], code, FAC, DAYS)
+        if DRY: print('---- DESIGNER', code, ch, '\n' + '\n'.join(lines), len(photos)); continue
+        for th, cap in photos[:5]:
+            r_ = tg('sendPhoto', chat_id=ch, photo=th, caption=cap[:1020], parse_mode='HTML'); time.sleep(0.5)
+        tg('sendMessage', chat_id=ch, text='\n'.join(lines)[:4000], parse_mode='HTML')
+    except Exception as e: print('designer report error', code, e)
 # team best
 allg = [(o, i) for o, r in res.items() for i in r['good']]
 for h in HEADS + CREO_W:

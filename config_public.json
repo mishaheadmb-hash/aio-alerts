@@ -987,6 +987,36 @@
   "yevhen_pm_onemedia": {
    "name": "Женя",
    "role": "pm"
+  },
+  "vlad_creativedes": {
+   "name": "Vlad Semysiuk",
+   "role": "designer",
+   "code": "D1"
+  },
+  "dmytro_creativedesigner": {
+   "name": "Dima Fedoruk",
+   "role": "designer",
+   "code": "D2"
+  },
+  "tatiana_creativedesigner": {
+   "name": "Tania Oliinyk",
+   "role": "designer",
+   "code": "D3"
+  },
+  "oleksandr_motiondesigner": {
+   "name": "Sasha Krasnik",
+   "role": "designer",
+   "code": "D4"
+  },
+  "bogdan_motiondes": {
+   "name": "Bohdan Ostrovskyi",
+   "role": "designer",
+   "code": "D5"
+  },
+  "roman_designerr": {
+   "name": "Roma Ilchenko",
+   "role": "designer",
+   "code": "D6"
   }
  }
 }
