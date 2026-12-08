@@ -165,7 +165,7 @@ if not DRY and 0 < _wait < 3600:
     time.sleep(min(_wait, 140))
     if (_send_at - dt.datetime.now(KYIV)).total_seconds() > 0: print('CONTINUE (waiting for 09:30)'); sys.exit(0)
 
-state_chats = {}; CREO_W = []; PM_W = []; DES_W = {}
+state_chats = {}; CREO_W = []; PM_W = []; DES_W = {}; MENT_W = {}
 try:
     pm = (tg('getChat', chat_id=HEADCHAT).get('result') or {}).get('pinned_message') or {}
     t = pm.get('text') or ''
@@ -181,6 +181,7 @@ try:
                 cur += [i for i in ids if str(i) not in {str(x) for x in cur}]
             CREO_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
             PM_W = [str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
+            MENT_W = {str(c_): set(CFG['watchers'][u].get('buyers') or []) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'mentor'}
             DES_W = {CFG['watchers'][u]['code']: str(c_) for u, c_ in (srv.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'designer'}
 except Exception as e: print('state read', e)
 
@@ -204,6 +205,8 @@ for o, r in sorted(res.items(), key=lambda kv: -(len(kv[1]['good']) + len(kv[1][
     for ch in chats: deliver(ch, items, o)
     for ch in CREO_W:
         if ch not in chats: deliver(ch, items, o)
+    for mc, bs in MENT_W.items():
+        if o in bs and mc not in chats: deliver(mc, items, o)
     if o.lower() in NEWB:
         for h in HEADS:
             if h not in chats: deliver(h, items, o)

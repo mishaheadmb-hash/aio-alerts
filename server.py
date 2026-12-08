@@ -274,9 +274,20 @@ TOOLS = [
 ]
 if WEB: TOOLS.append({'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': 3})
 
+MENT_TOOLS = {t.get('name') for t in TOOLS} - {'team_ranking', 'my_creatives'}
+
 def plain(lines):
     if isinstance(lines, tuple): lines = lines[2]
     return html.unescape(re.sub(r'<[^>]+>', '', '\n'.join(lines)))
+
+def mentor_tool(name, inp, allow):
+    if name in ('kb_search', 'kb_read'): return run_tool(name, inp, None, True)
+    if name == 'custom_report': return run_tool(name, dict(inp, _allow=allow), None, True)
+    if name in ('ad_accounts',) and not inp.get('buyer'): return "Вкажи buyer — один із: " + ', '.join(sorted(allow))
+    b = str(inp.get('buyer') or '').lower().lstrip('@')
+    m = next((x for x in allow if x.lower() == b), None)
+    if not m: return "Вкажи buyer — один із твоїх баєрів: " + ', '.join(sorted(allow)) + ". Дані інших баєрів недоступні."
+    return run_tool(name, dict(inp, buyer=None), m, False)        # buyer view of that buyer: no other buyers' names
 
 def run_tool(name, inp, n, head):
     if name == 'kb_search': return kb_search(inp.get('query'), inp.get('folder'))
@@ -302,10 +313,13 @@ def run_tool(name, inp, n, head):
 HIST = {}; LAST_COST = {}
 WATCH = {k.lower().lstrip('@'): v for k, v in R.CFG.get('watchers', {}).items()}     # non-buyers: e.g. designers' team lead
 CREO_TOOLS = {'creatives', 'kb_search', 'kb_read', 'web_search'}
+MENT_TOOLS = None   # set below, after TOOLS
 DES_TOOLS = {'my_creatives', 'kb_search', 'kb_read', 'web_search'}
 PM_TOOLS = {'kb_search', 'kb_read', 'web_search'}
 def role_of(u): return (WATCH.get(u) or {}).get('role', 'creo')
-def wtools(role): return PM_TOOLS if role == 'pm' else DES_TOOLS if role == 'designer' else CREO_TOOLS
+def wtools(role): return PM_TOOLS if role == 'pm' else DES_TOOLS if role == 'designer' else MENT_TOOLS if role == 'mentor' else CREO_TOOLS
+def buyers_of(u): return set((WATCH.get(u) or {}).get('buyers') or [])
+def buyers_of_name(nm): return next((set(v.get('buyers') or []) for v in WATCH.values() if v.get('name') == nm), set())
 def code_of(u): return (WATCH.get(u) or {}).get('code')
 def code_of_name(nm): return next((v.get('code') for v in WATCH.values() if v.get('name') == nm), '?')
 KB_D = json.dumps({'inline_keyboard': [[{'text': '🎨 Мої креативи · 7 днів', 'callback_data': 'w:my'}, {'text': '30 днів', 'callback_data': 'w:my30'}]]}, ensure_ascii=False)
@@ -314,6 +328,13 @@ def watcher_of(chat):
     return next((u for u, c in (SS.get('watchers') or {}).items() if str(c) == str(chat)), None)
 def welcome_watcher(chat, u):
     nm = WATCH.get(u, {}).get('name') or u
+    if role_of(u) == 'mentor':
+        bs = sorted(buyers_of(u), key=str.lower)
+        send(chat, f"✅ Привіт, {R.esc(nm)}! Ти підключений як наставник баєрів: {R.esc(', '.join(bs))}.\n\n"
+                   "Сюди приходитимуть копії всіх їхніх алертів (як новачкам і хеду): ⚡ пачки зливають, 🚷 реджекти, бани й оплата кабінетів, стрибки CPM, вердикти запусків, креативи щоранку о 9:30. Кожен алерт підписаний 👁 імʼям баєра.\n\n"
+                   "💬 Можна питати своїми словами про будь-кого з твоїх баєрів: «чому Pablo в мінусі», «порівняй моїх баєрів за тиждень», «що Kris запустити далі» — відповідає AI-Андрій на реальних цифрах.")
+        for h in R.HEADS: send(h, f"✅ <b>{R.esc(nm)}</b> (@{R.esc(u)}) підключився до бота як наставник — отримує алерти: {R.esc(', '.join(bs))}")
+        return
     if role_of(u) == 'designer':
         code = code_of(u)
         send(chat, f"✅ Привіт, {R.esc(nm)}! Ти підключений як дизайнер, твій тег у шифрі — <b>{code}</b>.\n\n"
@@ -351,6 +372,12 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
         ctx = (f"Співрозмовник: {who} (не баєр). Допомагай з процесами й стандартами dating-команди: як прийнято звітувати, тестовий сетап, таблиця запусків, ТЗ дизайнеру, масштабування, бани й інфраструктура, правила Meta. "
                "Доступу до цифр баєрів і кампаній у тебе в цій розмові немає — не вигадуй цифри, за ними — до хеда. "
                f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
+    elif watcher and role == 'mentor':
+        bs = ', '.join(sorted(buyers_of_name(watcher), key=str.lower))
+        ctx = (f"Співрозмовник: {watcher} — наставник (коуч / тімлід) баєрів: {bs}. Він веде й контролює саме їх. "
+               "У інструментах даних ЗАВЖДИ передавай buyer (одного з його баєрів); щоб порівняти кількох — виклич інструмент для кожного або custom_report з group_by buyer (він сам обмежений його баєрами). "
+               "Про інших баєрів команди даних не давай. Допомагай розібратися, що в кого не так, і що порадити баєру. "
+               f"Зараз {R.LNOW:%d.%m.%Y %H:%M} за Києвом.")
     elif watcher and role == 'designer':
         ctx = (f"Співрозмовник: дизайнер креативів {watcher} (не баєр), його тег у шифрі креативів — {code_of_name(watcher)}. Допомагай з креативами: механіки, ТЗ, ідеї під правила Meta, чому креатив міг потрапити в реджект, що з його креативів заходить і чому. "
                "Інструмент my_creatives показує статистику ЛИШЕ його креативів (за шифром), за 7 або 30 днів. Фінансові деталі баєрів (профіт, payout, загальні цифри баєрів) не розкривай. "
@@ -362,6 +389,7 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
     msgs = [*HIST.get(chat, []), {'role': 'user', 'content': text}]
     tools = TOOLS if WEB else [t for t in TOOLS if t.get('name') != 'web_search']
     if watcher: tools = [t for t in tools if t.get('name') in wtools(role)]
+    else: tools = [t for t in tools if t.get('name') != 'my_creatives']
     resp = None; U = [0, 0, 0, 0]
     for step in range(14):
         try:
@@ -380,6 +408,8 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
                     if watcher and role == 'designer' and b.name == 'my_creatives':
                         try: out = plain(R.q_des(code_of_name(watcher), (b.input or {}).get('days') or 7)[0])
                         except Exception as e: out = f"Помилка даних: {e}"
+                    elif watcher and role == 'mentor' and b.name in MENT_TOOLS:
+                        out = mentor_tool(b.name, dict(b.input or {}), buyers_of_name(watcher))
                     else: out = run_tool(b.name, b.input or {}, n, head) if (not watcher or b.name in wtools(role)) else "Недоступно."
 
                     log('tool', b.name, json.dumps(b.input, ensure_ascii=False)[:120], len(out))
@@ -485,7 +515,7 @@ def handle(m):
 
 def handle_watcher(chat, w, text):
     if text.split('@')[0] == '/start': return welcome_watcher(chat, w)
-    role = role_of(w); kbw = None if role == 'pm' else KB_D if role == 'designer' else KB_W
+    role = role_of(w); kbw = None if role in ('pm', 'mentor') else KB_D if role == 'designer' else KB_W
     if role == 'designer' and text.startswith('🎨 Мої креативи'):
         days = 30 if '30' in text else 7
         with SS_LOCK: SS['qlog'].append({'d': str(R.TODAY), 'h': R.LNOW.hour, 'n': 'W:' + w, 'q': 'mycreos'}); DIRTY[0] = True
@@ -505,12 +535,13 @@ def handle_watcher(chat, w, text):
             qd = CACHE.get(); body = R.q_creos(qd, None)
         return send(chat, '\n'.join(body) + stamp(qd), KB_W)
     day = SS['cnt'].setdefault(str(R.TODAY), {})
-    if day.get(chat, 0) >= LIMIT_BUYER:
-        return send(chat, f"На сьогодні ліміт {LIMIT_BUYER} питань вичерпано 🙏 Завтра оновиться.", kbw)
+    lim_w = LIMIT_HEAD if role == 'mentor' else LIMIT_BUYER
+    if day.get(chat, 0) >= lim_w:
+        return send(chat, f"На сьогодні ліміт {lim_w} питань вичерпано 🙏 Завтра оновиться.", kbw)
     with SS_LOCK: day[chat] = day.get(chat, 0) + 1
     with Typing(chat):
         try:
-            if role != 'pm': CACHE.get()
+            if role not in ('pm', 'designer'): CACHE.get()
             ans = ask_llm(chat, None, True, text, watcher=WATCH.get(w, {}).get('name') or w, role=role)
         except Exception:
             traceback.print_exc()

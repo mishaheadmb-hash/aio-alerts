@@ -1017,6 +1017,38 @@
    "name": "Roma Ilchenko",
    "role": "designer",
    "code": "D6"
+  },
+  "andrew_mb_coach": {
+   "name": "Андрій (коуч)",
+   "role": "mentor",
+   "buyers": [
+    "Lolipop",
+    "Pablo",
+    "off_view",
+    "bp",
+    "Tinos",
+    "Jonky",
+    "barik",
+    "psd",
+    "DSH",
+    "kittytech"
+   ]
+  },
+  "oleg_mb_om": {
+   "name": "Олег (тімлід)",
+   "role": "mentor",
+   "buyers": [
+    "Tim",
+    "Dark",
+    "Riomaru",
+    "helvexia",
+    "Kris",
+    "Maks WP",
+    "Stanislav_mbo",
+    "Dilower",
+    "Cogan",
+    "ARW"
+   ]
   }
  }
 }

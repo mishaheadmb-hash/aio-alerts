@@ -235,6 +235,7 @@ def set_state(st, mid):
 OUT = []   # (chat, text)
 PM_W = []     # chats of the project manager (discipline digest)
 DES_W = {}    # designer code (D1…) -> chat
+MENT_W = {}   # mentor chat -> set of buyer names (coach / team lead get copies of their buyers' alerts)
 import creo_tags as CT
 CT.DESIGNERS.update({v['code']: v.get('name') for v in CFG.get('watchers', {}).values() if v.get('role') == 'designer' and v.get('code')})
 CREO_W = []   # chats of creative watchers (designers' team lead), from the bot server state
@@ -251,6 +252,9 @@ def send_to_buyer(name, text):
     copy_creo(name, text)
     chats = buyer_chats(name)
     for c in chats: OUT.append((c, text))
+    for mc, bs in MENT_W.items():
+        if name in bs and mc not in chats:
+            OUT.append((mc, f"👁 <i>{esc(name)}</i>" + ('' if chats else ' <i>(ще не натиснув Start)</i>') + "\n" + text))
     if name.lower() in NEWB:
         for h in HEADS:
             if h not in chats: OUT.append((h, f"👶 <i>новачок {esc(name)}</i>" + ('' if chats else ' <i>(ще не натиснув Start)</i>') + "\n" + text))
@@ -1682,6 +1686,7 @@ def custom_report(n, inp, head):
     F = {k: str(inp.get(k) or '').lower().strip() for k in ('buyer', 'country', 'offer', 'advertiser', 'direction', 'campaign')}
     def ok(x):
         if not head and x['buyer'] != n: return False
+        if inp.get('_allow') is not None and x['buyer'] not in inp['_allow']: return False
         for k, f in F.items():
             if not f or (k == 'buyer' and not head): continue
             vals = [w.strip() for w in re.split(r'[,|]', f) if w.strip()]
@@ -2029,6 +2034,7 @@ if __name__ == '__main__':
     for _c in (SRV.get('blocked') or {}): note_blocked(_c, {'error_code': 403, 'description': 'blocked (bot server)'})
     CREO_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'creo']
     PM_W[:] = [str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'pm']
+    MENT_W.clear(); MENT_W.update({str(c): set(CFG['watchers'][u].get('buyers') or []) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'mentor'})
     DES_W.clear(); DES_W.update({(CFG['watchers'][u]).get('code'): str(c) for u, c in (SRV.get('watchers') or {}).items() if (CFG.get('watchers', {}).get(u) or {}).get('role') == 'designer'})
     if SRV.get('alive') and not SERVER and once(f"srvdown:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
         _t = kyiv(SRV['alive'])
