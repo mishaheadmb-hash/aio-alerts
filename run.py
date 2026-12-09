@@ -2186,9 +2186,18 @@ if __name__ == '__main__':
         try: load_mix()
         except Exception as e: log('mix err', e)
         log('ads 2d', len(ads2))
+        # guard: AIO sometimes returns an empty / partial Meta table (slow or failed request) — then "nobody spends" alerts would be false
+        team_now = sum(x.get('spend') or 0 for x in ads); exp_now = sum((S.get('avg7') or {}).values()) * max(LNOW.hour, 1) / 24
+        DATA_OK = not (exp_now >= 500 and team_now < 0.15 * exp_now)
+        if not DATA_OK:
+            log('DATA BAD: team spend today', team_now, 'expected', exp_now)
+            if once(f"databad:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
+                send_head(f"⚠️ AIO віддав неповні дані по Meta-вкладці (спенд команди {money(team_now)} станом на {LNOW:%H:%M}, очікувалось ~{money(exp_now)}). Алерти «не крутить / зупинилась» за цю перевірку пропущені, щоб не було хибних.")
+        SKIP_BAD = {'hourly_stopped', 'hourly_nospend', 'hourly_react', 'hourly_drain_reminders'}
         for fn, args in [(hourly_packs, (ads, ads2)), (hourly_drain_reminders, (ads,)), (hourly_react, (ads,)), (hourly_stopped, (ads,)), (hourly_nospend, (ads,)), (stale_check, (ads,)),
                          (hourly_click_novisit, (ads,)), (hourly_rejects, (ads,)), (hourly_launch_verdict, (ads2,)), (hourly_cpm_spike, (ads, ads2)),
                          (hourly_balance, (accs,)), (hourly_offer_stopped, ()), (hourly_day_pace, ()), (creo_digest, ()), (weekly_tips, ())]:
+            if not DATA_OK and fn.__name__ in SKIP_BAD: continue
             try: fn(*args)
             except Exception as e:
                 import traceback; traceback.print_exc(); log('ERR', fn.__name__, e)
