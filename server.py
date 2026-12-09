@@ -594,6 +594,13 @@ def main():
             except Exception: traceback.print_exc()
             time.sleep(1800)
     if any(v.get('role') == 'designer' for v in WATCH.values()): threading.Thread(target=des_loop, daemon=True).start()
+    def pwa_loop():                                   # keep the 7-day prelanding slice warm so 🧩 PWA answers fast
+        while True:
+            try:
+                R.refresh_time(); R._cr_rows(R.TODAY - R.dt.timedelta(days=7), R.TODAY - R.dt.timedelta(days=1), False, True); log('pwa cache warm')
+            except Exception: traceback.print_exc()
+            time.sleep(3000)
+    threading.Thread(target=pwa_loop, daemon=True).start()
     off = None
     log('polling, model', MODEL, 'web', WEB)
     while True:

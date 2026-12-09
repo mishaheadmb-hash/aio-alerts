@@ -273,9 +273,10 @@ for h in HEADS + CREO_W:
 top = sorted(allg, key=lambda x: -x[1]['roi'] * min(x[1]['p'], 20))[:CFG.get('creo_top_team', 10)]
 if top:
     msg = '🏆 <b>Топ-10 креативів команди</b> (стабільні за перезапусками, з дольотами)\n' + '\n'.join(f"{k+1}. <b>{esc(o)}</b> — {len(i['launches'])} запуски · {money(i['ms'])} · {i['p']} пок. · ROI {i['roi']:+.0f}%" for k, (o, i) in enumerate(top))
-    for h in HEADS + CREO_W:
+    weekly_des = list(DES_W.values()) if dt.datetime.now(KYIV).weekday() == 0 else []   # Mondays: designers get the team top too
+    for h in HEADS + CREO_W + weekly_des:
         if DRY: print('---- TO', h, msg); continue
-        tg('sendMessage', chat_id=h, text=msg, parse_mode='HTML')
+        tg('sendMessage', chat_id=h, text=(msg.replace('🏆 <b>Топ-10 креативів команди</b>', '🏆 <b>Тижневий рейтинг: топ-10 креативів команди</b>') if h in weekly_des else msg), parse_mode='HTML')
         for k, (o, i) in enumerate(top):
             cap = f"🏆 #{k+1} · " + caption(o, i, 'good')
             tg('sendPhoto', chat_id=h, photo=i['th'], caption=cap[:1020], parse_mode='HTML'); time.sleep(0.5)

@@ -1149,14 +1149,14 @@ def weekly_reports(co_all):
 QBTN = {'📊 Моя статистика': 'stat', '📉 Чому я в мінусі': 'minus', '🏆 Топ офери': 'offers', '🌍 Топ гео': 'geo',
         '🖼 Мої креативи': 'creos', '🔥 Що зливає зараз': 'now', '💡 Що запустити / вимкнути': 'launch',
         '⚖️ Беззбиткова CPL': 'be', '🏦 Мої кабінети': 'accs', '🆚 Порівняй з кращим': 'vs', '📈 Скільки ще влити': 'scale',
-        '📍 Плейсменти': 'place', '🔎 Пачка за назвою': 'packhelp'}
+        '📍 Плейсменти': 'place', '🔎 Пачка за назвою': 'packhelp', '🧩 PWA': 'pwa'}
 MENU_ROWS = [['📊 Моя статистика', '📉 Чому я в мінусі'], ['🏆 Топ офери', '🌍 Топ гео'], ['🖼 Мої креативи', '🔥 Що зливає зараз'],
              ['💡 Що запустити / вимкнути', '⚖️ Беззбиткова CPL'], ['🆚 Порівняй з кращим', '📈 Скільки ще влити'],
-             ['📍 Плейсменти', '🔎 Пачка за назвою'], ['🏦 Мої кабінети']]
+             ['📍 Плейсменти', '🔎 Пачка за назвою'], ['🧩 PWA', '🏦 Мої кабінети']]
 QCMD = {'stat': 'stat', 'minus': 'minus', 'offers': 'offers', 'geo': 'geo', 'creos': 'creos', 'now': 'now', 'launch': 'launch',
         'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start', 'vs': 'vs', 'scale': 'scale',
-        'place': 'place', 'pack': 'pack', 'combo': 'combo'}
-QKW = [('be', ['беззбит', 'безубыт', 'безбит', 'ціна рег', 'вартість рег', 'cpl']), ('place', ['плейсмент', 'placement', 'reels', 'рілс', 'рилс', 'stories', 'сторіс', 'audience network', 'marketplace']),
+        'place': 'place', 'pack': 'pack', 'combo': 'combo', 'pwa': 'pwa'}
+QKW = [('pwa', ['pwa', 'пва', 'преленд', 'прелендинг']), ('be', ['беззбит', 'безубыт', 'безбит', 'ціна рег', 'вартість рег', 'cpl']), ('place', ['плейсмент', 'placement', 'reels', 'рілс', 'рилс', 'stories', 'сторіс', 'audience network', 'marketplace']),
        ('scale', ['влити', 'влить', 'масштаб', 'бюджет']), ('vs', ['порівн', 'сравн', 'кращ', 'лучш']),
        ('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
        ('creos', ['крео', 'креатив']), ('offers', ['офер', 'оффер', 'offer']),
@@ -1164,7 +1164,7 @@ QKW = [('be', ['беззбит', 'безубыт', 'безбит', 'ціна р�
        ('accs', ['кабінет', 'кабинет', 'бан', 'акк', 'баланс']), ('stat', ['стат', 'roi', 'рой', 'профіт', 'профит'])]
 QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мінусі'), ('offers', 'Топ офери'), ('geo', 'Топ гео'), ('creos', 'Мої креативи'),
          ('now', 'Що зливає зараз'), ('launch', 'Що запустити / вимкнути'), ('be', 'Беззбиткова CPL по гео'),
-         ('vs', 'Порівняй з кращим на моїх звʼязках'), ('scale', 'Скільки ще влити'), ('place', 'Плейсменти'),
+         ('vs', 'Порівняй з кращим на моїх звʼязках'), ('pwa', 'Топ PWA / прелендингів'), ('scale', 'Скільки ще влити'), ('place', 'Плейсменти'),
          ('pack', 'Пачка за назвою: /pack EN 51'), ('combo', 'Країна × офер: /combo US golove'), ('accs', 'Мої кабінети'), ('menu', 'Меню')]
 QOUT = []   # (chat, text, with_keyboard)
 # inline menu under the message (no keyboard panel that covers the chat); buttons send callback 'q:<key>'
@@ -1742,7 +1742,7 @@ _CR = {}
 def _cr_rows(since, until, ev, lp=False):
     """raw rows buyer × campaign × country × offer × day for an arbitrary period (≤10-day pivot chunks), PWA spend allocated by regs"""
     key = (str(since), str(until), ev, lp)
-    if key in _CR and time.time() - _CR[key][0] < 1200: return _CR[key][1]
+    if key in _CR and time.time() - _CR[key][0] < (3600 if lp else 1200): return _CR[key][1]
     L = []; b = until; step = 2 if lp else 9           # the prelanding dimension makes AIO answers ~5× bigger: smaller chunks
     dims = ['campaign_owner_uuid', 'campaign_uuid', 'location_country_code', 'destination_uuids[1]'] + (['landing_uuids[1]'] if lp else []) + ['created_at_day']
     while b >= since:
@@ -1782,6 +1782,81 @@ def _cr_rows(since, until, ev, lp=False):
                             regs=gm(v, 'r'), purchases=gm(v, 'p'), revenue=gm(v, 'rev')))
     _CR[key] = (time.time(), out)
     return out
+
+def q_pwa(n):
+    """🧩 top prelandings (PWA) for 7 days: the buyer's own and the team's (no names), forecast-free fact + late-arrival factor"""
+    a, b = TODAY - dt.timedelta(days=7), TODAY - dt.timedelta(days=1)
+    try: rows = _cr_rows(a, b, False, True)
+    except RuntimeError as e: return [f"⚠️ {e}. AIO зараз перевантажений — спробуй за 5–10 хв."]
+    F = CFG.get('creo_factor', 1.12)
+    def agg(cond):
+        A = {}
+        for x in rows:
+            if x['landing'] in ('без прелендингу',) or not cond(x): continue
+            t = A.setdefault(x['landing'], [0, 0, 0, 0])
+            t[0] += x['spend']; t[1] += x['regs']; t[2] += x['purchases']; t[3] += x['revenue']
+        return A
+    def ln(k, t): return f"• <b>{esc(k)}</b> — {money(t[0])} · ROI <b>{pct(roi(t[3] * F, t[0]))}</b> · CPL ${t[0]/max(t[1],1):.2f} · approve {t[2]/max(t[1],1)*100:.1f}%"
+    out = [f"🧩 <b>PWA / прелендинги · {a:%d.%m}–{b:%d.%m}</b>", "<i>ROI з дольотами (оцінка), рейтинг за профітом</i>"]
+    if n:
+        mine = agg(lambda x: x['buyer'] == n)
+        mine = sorted([(k, t) for k, t in mine.items() if t[0] >= 50], key=lambda kv: -(kv[1][3] * F - kv[1][0]))
+        geos = {}
+        for x in rows:
+            if x['buyer'] == n: geos[x['country']] = geos.get(x['country'], 0) + x['spend']
+        out += ["", "<b>Твої</b>"] + ([ln(k, t) for k, t in mine[:6]] or ["Немає спенду на прелендингах."])
+        top_geo = [g for g, _ in sorted(geos.items(), key=lambda kv: -kv[1])[:3] if g]
+        cond = (lambda x: x['country'] in top_geo) if top_geo else (lambda x: True)
+        lab = f"Команда на твоїх гео ({', '.join(top_geo)})" if top_geo else "Команда"
+    else: cond, lab = (lambda x: True), "Команда"
+    team = sorted([(k, t) for k, t in agg(cond).items() if t[0] >= 500], key=lambda kv: -(kv[1][3] * F - kv[1][0]))
+    out += ["", f"<b>{lab}</b>"] + ([ln(k, t) for k, t in team[:6]] or ["Мало даних."])
+    if len(team) > 3: out += ["", "Слабкі з великим спендом: " + ', '.join(f"{esc(k)} ({pct(roi(t[3]*F, t[0]))})" for k, t in sorted(team, key=lambda kv: kv[1][3]*F - kv[1][0])[:2] if t[3]*F < t[0])]
+    return out
+
+def evening_summary(ads):
+    """22:00 — 3 lines per buyer: how the day closed, what to switch off, what to scale tomorrow"""
+    if LNOW.hour != 22 or not once(f"evening:{TODAY}"): return
+    P = agg_rows(ads, lambda x: ((x.get('facebook_adset') or {}).get('name') or '?').strip())
+    by = {}
+    for (n, k), d in P.items(): by.setdefault(n, []).append((k, d))
+    F = CFG.get('creo_factor', 1.12)
+    for n, packs in by.items():
+        ms = sum(d['ms'] for _, d in packs)
+        if ms < 50: continue
+        rev = sum(d['rev'] for _, d in packs); r_ = sum(d['r'] for _, d in packs); p_ = sum(d['p'] for _, d in packs)
+        off = [(k, d) for k, d in packs if d['ms'] >= 50 and roi(d['rev'] * F, d['ms']) <= -40 and (lambda be: not be or not d['r'] or d['ms'] / d['r'] >= 1.2 * be[0])(be_for(n, d['camp'] + ' ' + k)[0])]
+        up = [(k, d) for k, d in packs if d['ms'] >= 50 and d['p'] >= 3 and roi(d['rev'] * F, d['ms']) >= 30]
+        off.sort(key=lambda kd: kd[1]['rev'] - kd[1]['ms']); up.sort(key=lambda kd: -(kd[1]['rev'] - kd[1]['ms']))
+        mark = '🟢' if rev * F > ms else '🔴'
+        txt = (f"🌙 <b>Підсумок дня · {esc(n)}</b>\n{mark} Спенд {money(ms)} · ROI {pct(roi(rev, ms))} (з дольотами ~{pct(roi(rev * F, ms))}) · {r_} рег · {p_} пок.\n"
+               f"✂️ Вимкнути / переробити: " + (', '.join(f"<b>{esc(k)}</b> ({pct(roi(d['rev']*F, d['ms']))})" for k, d in off[:3]) or 'нічого критичного') + "\n"
+               f"🚀 Масштабувати завтра: " + (', '.join(f"<b>{esc(k)}</b> ({pct(roi(d['rev']*F, d['ms']))}, {d['p']} пок.)" for k, d in up[:3]) or 'поки немає явних кандидатів'))
+        send_to_buyer(n, txt)
+
+def team_drop():
+    """📉 approve on one offer × country drops at the same time for 3+ buyers (event time, today vs their own last 7 days) → one signal to the head"""
+    if LNOW.hour < 12: return
+    L = pivot(str(TODAY - dt.timedelta(days=7)), str(TODAY), True, ['campaign_owner_uuid', 'location_country_code', 'destination_uuids[1]', 'created_at_day'])
+    A = {}
+    for v in L:
+        if v['group_2'] not in DM or DM[v['group_2']][0] == 'IGN': continue
+        n = OW.get(v['group_0'])
+        if n not in BUY: continue
+        a = A.setdefault((DM[v['group_2']][0], cc_norm(v['group_1'])), {}).setdefault(n, [0, 0, 0, 0])
+        if v['group_3'] == str(TODAY): a[2] += gm(v, 'r'); a[3] += gm(v, 'p')
+        else: a[0] += gm(v, 'r'); a[1] += gm(v, 'p')
+    for (of, cc), bs in A.items():
+        hit = []
+        for n, (r7, p7, rt, pt) in bs.items():
+            if r7 < 60 or p7 < 6 or rt < 20: continue
+            exp = rt * p7 / r7
+            if exp >= 3 and pt <= 0.5 * exp: hit.append((n, pt, exp, rt))
+        if len(hit) >= 3 and once(f"teamdrop:{of}:{cc}"):
+            tot_t = sum(x[1] for x in hit); tot_e = sum(x[2] for x in hit)
+            send_head(f"📉 <b>Просідає вся команда: {esc(of)} · {cc}</b>\nУ {len(hit)} баєрів одночасно approve сьогодні вдвічі нижчий за їхню норму: {tot_t:.0f} покупок замість ~{tot_e:.0f}.\n"
+                      + '\n'.join(f"• {esc(n)}: {p:.0f} пок. з {rt:.0f} рег (норма ~{e:.0f})" for n, p, e, rt in sorted(hit, key=lambda z: -z[2])[:6])
+                      + "\n👉 Схоже на причину поза баєрами: постбек / рекламодавець / трекер. Перевір і попередь команду.")
 
 def custom_report(n, inp, head):
     """flexible report: any period (≤92 days), any grouping, filters; buyers see only their own rows"""
@@ -2070,7 +2145,7 @@ def q_pack(qd, n, q):
 
 QFN = {'stat': q_stat, 'minus': q_minus, 'offers': lambda qd, n: _top(qd, n, 'offer', '🏆 <b>Топ офери</b>'),
        'geo': lambda qd, n: _top(qd, n, 'geo', '🌍 <b>Топ гео</b>'), 'creos': q_creos, 'now': q_now, 'launch': q_launch,
-       'rank': q_rank, 'accs': q_accs, 'vs': q_vs, 'scale': q_scale, 'place': q_place}
+       'rank': q_rank, 'accs': q_accs, 'vs': q_vs, 'scale': q_scale, 'place': q_place, 'pwa': lambda qd, n: q_pwa(n)}
 
 def answer_questions(upd, ads, ads2, accs):
     """answer buyer questions sent since the last run"""
@@ -2200,10 +2275,10 @@ if __name__ == '__main__':
             log('DATA BAD: team spend today', team_now, 'expected', exp_now)
             if once(f"databad:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
                 send_head(f"⚠️ AIO віддав неповні дані по Meta-вкладці (спенд команди {money(team_now)} станом на {LNOW:%H:%M}, очікувалось ~{money(exp_now)}). Алерти «не крутить / зупинилась» за цю перевірку пропущені, щоб не було хибних.")
-        SKIP_BAD = {'hourly_stopped', 'hourly_nospend', 'hourly_react', 'hourly_drain_reminders'}
+        SKIP_BAD = {'hourly_stopped', 'hourly_nospend', 'hourly_react', 'hourly_drain_reminders', 'evening_summary'}
         for fn, args in [(hourly_packs, (ads, ads2)), (hourly_drain_reminders, (ads,)), (hourly_react, (ads,)), (hourly_stopped, (ads,)), (hourly_nospend, (ads,)), (stale_check, (ads,)),
                          (hourly_click_novisit, (ads,)), (hourly_rejects, (ads,)), (hourly_launch_verdict, (ads2,)), (hourly_cpm_spike, (ads, ads2)),
-                         (hourly_balance, (accs,)), (hourly_offer_stopped, ()), (hourly_day_pace, ()), (creo_digest, ()), (weekly_tips, ())]:
+                         (hourly_balance, (accs,)), (hourly_offer_stopped, ()), (hourly_day_pace, ()), (creo_digest, ()), (weekly_tips, ()), (evening_summary, (ads,)), (team_drop, ())]:
             if not DATA_OK and fn.__name__ in SKIP_BAD: continue
             try: fn(*args)
             except Exception as e:
