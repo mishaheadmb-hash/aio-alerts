@@ -45,7 +45,7 @@ for x in S.get('alog') or []:
         if ms < 20: res[K]['вимкнули'] += 1; continue
         ok = roi(ms, rv) >= -15
     else:
-        if not nx or nx[0] < 20: res[K]['вимкнули наступного дня'] += 1; continue
+        if not nx or nx[0] < 20: res[K]['наступного дня майже без спенду'] += 1; continue
         ms, rv = nx[0], nx[3]
         ok = (roi(ms, rv) >= 0) if x.get('v') == '🟢' else (roi(ms, rv) < 0) if x.get('v') == '🔴' else (roi(ms, rv) >= -20)
     res[K]['правий' if ok else 'хибний'] += 1
