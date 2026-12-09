@@ -6,7 +6,6 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import creo_tags as CT
-CT.DESIGNERS.update({v['code']: v.get('name') for v in CFG.get('watchers', {}).values() if v.get('role') == 'designer' and v.get('code')})
 
 CFG = {}
 for a in sys.argv[1:]:
@@ -14,6 +13,7 @@ for a in sys.argv[1:]:
 DRY = '--dry' in sys.argv
 KYIV = ZoneInfo('Europe/Kyiv'); NOW = dt.datetime.now(dt.timezone.utc); TODAY = NOW.astimezone(KYIV).date()
 HEADCHAT = CFG['head_chat']; EXCL = {x.lower() for x in CFG.get('exclude', [])}
+CT.DESIGNERS.update({v['code']: v.get('name') for v in CFG.get('watchers', {}).values() if v.get('role') == 'designer' and v.get('code')})
 NEWB = {x.lower() for x in CFG.get('newbies', [])}
 HEADS = [str(HEADCHAT)] + [str(x) for x in CFG.get('copy_head', [])]
 class _B(dict):
