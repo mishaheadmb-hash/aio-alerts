@@ -1739,16 +1739,21 @@ def lp_names():
     return out
 
 _CR = {}
-def _cr_rows(since, until, ev):
+def _cr_rows(since, until, ev, lp=False):
     """raw rows buyer × campaign × country × offer × day for an arbitrary period (≤10-day pivot chunks), PWA spend allocated by regs"""
-    key = (str(since), str(until), ev)
+    key = (str(since), str(until), ev, lp)
     if key in _CR and time.time() - _CR[key][0] < 1200: return _CR[key][1]
-    L = []; b = until
+    L = []; b = until; step = 2 if lp else 9           # the prelanding dimension makes AIO answers ~5× bigger: smaller chunks
+    dims = ['campaign_owner_uuid', 'campaign_uuid', 'location_country_code', 'destination_uuids[1]'] + (['landing_uuids[1]'] if lp else []) + ['created_at_day']
     while b >= since:
-        a = max(since, b - dt.timedelta(days=9))
-        L += pivot(str(a), str(b), ev, ['campaign_owner_uuid', 'campaign_uuid', 'location_country_code', 'destination_uuids[1]', 'landing_uuids[1]', 'created_at_day'])
+        a = max(since, b - dt.timedelta(days=step))
+        part = pivot(str(a), str(b), ev, dims)
+        if not part and (b - a).days >= 0 and b <= TODAY: raise RuntimeError(f"AIO не віддав дані за {a:%d.%m}–{b:%d.%m}")
+        if not lp:
+            for v in part: v['group_5'] = v['group_4']; v['group_4'] = ''
+        L += part
         b = a - dt.timedelta(days=1)
-    names = campaign_names(); lpn = lp_names(); grp = {}
+    names = campaign_names(); lpn = lp_names() if lp else {}; grp = {}
     for v in L: grp.setdefault((v['group_0'], v['group_1'], v['group_2'], v['group_5']), []).append(v)
     out = []
     for (o, c, cc, day), rows in grp.items():
@@ -1787,7 +1792,9 @@ def custom_report(n, inp, head):
     if since > until: since, until = until, since
     if (until - since).days > 91: return "Максимум 92 дні за раз — розбий період."
     ev = (inp.get('mode') or 'fact') == 'aio'
-    rows = _cr_rows(since, until, ev)
+    gb0 = [{'pwa': 'landing', 'prelanding': 'landing'}.get(g, g) for g in (inp.get('group_by') or [])]
+    try: rows = _cr_rows(since, until, ev, 'landing' in gb0 or bool(inp.get('landing')))
+    except RuntimeError as e: return [f"⚠️ {e} — AIO зараз перевантажений. Скажи користувачу спробувати за 5–10 хв (дані є, просто не відповідає трекер)."]
     gb = [{'pwa': 'landing', 'prelanding': 'landing'}.get(g, g) for g in (inp.get('group_by') or ['buyer'])]
     gb = [g for g in gb if g in ('buyer', 'country', 'offer', 'advertiser', 'direction', 'campaign', 'landing', 'day', 'week', 'month')]
     if not head: gb = [g for g in gb if g != 'buyer']
