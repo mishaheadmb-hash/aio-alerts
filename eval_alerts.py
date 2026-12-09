@@ -10,10 +10,12 @@ S = R.S if getattr(R, 'S', None) else {}
 if not S:
     p, _ = R.pinned_ptr(); S = R.read_doc(p['fid'])
 F = R.CFG.get('creo_factor', 1.12)
-days = [R.TODAY - dt.timedelta(days=i) for i in range(8, 0, -1)]          # D-8 … D-1
+days = [R.TODAY - dt.timedelta(days=i) for i in range(7, 0, -1)]          # D-7 … D-1
 A = {}
-for d in days:
-    rows = R.fbtable('Facebook\\Ads', str(d), str(d), 3, list(R.MET.values()), max_pages=20)
+from concurrent.futures import ThreadPoolExecutor
+def pull(d): return d, R.fbtable('Facebook\\Ads', str(d), str(d), 15, list(R.MET.values()), max_pages=8)   # packs with decisions spend ≥$50/day
+pulled = [pull(d) for d in days]          # sequential: AIO allows only 3 concurrent requests per account (shared with alerts and the bot)
+for d, rows in pulled:
     X = {}
     for x in rows:
         k = f"{(x.get('owner') or {}).get('name')}|{((x.get('facebook_adset') or {}).get('name') or '?').strip()}"

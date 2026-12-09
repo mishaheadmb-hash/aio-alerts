@@ -66,7 +66,7 @@ def aio(path, body):
         except Exception as e:
             d = {'error': str(e)}
         s = json.dumps(d)[:300]
-        if 'Heavy' in s or ('error' in d and 'Wrong query' not in s):
+        if 'Heavy' in s or 'Too many concurrent' in s or ('error' in d and 'Wrong query' not in s):
             time.sleep(20 + 5 * i); continue
         return d
     return d
