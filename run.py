@@ -511,7 +511,16 @@ def hourly_stopped(ads):
                 send_to_buyer(n, f"⏸ <b>Прибуткова кампанія не крутить сьогодні</b> · {esc(n)}\n📍 <b>{esc(c[:70])}</b>\n   останні 3 дні: {money(ms)} · ROI з дольотами <b>{pct(r)}</b>\n   сьогодні: $0 станом на {LNOW:%H:%M}\n👉 Вимкнена навмисно? Якщо ні — перевір бюджет, кабінет, оплату")
 
 # ---------------- HOURLY: bans ----------------
-def hourly_bans(accs):
+def hourly_bans(accs, ads2=()):
+    CMP = {}                                                # ad account id -> campaign names seen (yesterday + today)
+    for x in ads2:
+        aid = str((x.get('facebook_ad_account') or {}).get('id') or x.get('facebook_ad_account_id') or '')
+        cn = ((x.get('facebook_campaign') or {}).get('name') or '').strip()
+        if aid and cn: CMP.setdefault(aid, {}); CMP[aid][cn] = CMP[aid].get(cn, 0) + (x.get('spend') or 0)
+    def life(a):                                            # lifetime spend: Meta amount_spent (cents, updates with a lag) vs AIO's 2-day spend — the larger
+        try: ms = float(a.get('facebook_amount_spent') or 0) / 100 if (a.get('facebook_currency') or 'USD') == 'USD' else 0
+        except (TypeError, ValueError): ms = 0
+        return max(ms, a.get('spend') or 0)
     since = kyiv(S['lr']) if S.get('lr') else NOW.astimezone(KYIV) - dt.timedelta(hours=1, minutes=10)
     since = since - dt.timedelta(minutes=5)
     byb, pay = {}, {}
@@ -523,7 +532,8 @@ def hourly_bans(accs):
         ident = a.get('_identity') or {}
         prof = ((ident.get('social_profile') or {}).get('name')) or '?'
         if st == 'Disabled' and t and t >= since:
-            byb.setdefault(n, []).append((t, ident.get('name') or a.get('facebook_id'), (a.get('facebook_disable_reason') or {}).get('status'), a.get('spend') or 0, prof))
+            cmp_ = sorted((CMP.get(str(ident.get('id') or a.get('facebook_id') or '')) or {}).items(), key=lambda kv: -kv[1])
+            byb.setdefault(n, []).append((t, ident.get('name') or a.get('facebook_id'), (a.get('facebook_disable_reason') or {}).get('status'), life(a) or (a.get('spend') or 0), prof, [c for c, _ in cmp_]))
         if st == 'Unsettled':
             new_buyer = n not in S.setdefault('uns', {})
             uns = S['uns'].setdefault(n, [])
@@ -531,14 +541,17 @@ def hourly_bans(accs):
             if aid not in uns:
                 uns.append(aid); S['uns'][n] = uns[-40:]
                 if S.get('lr') and not new_buyer:
-                    pay.setdefault(n, []).append(f"• {esc(ident.get('name') or '')} · профіль «{esc(prof)}» · {money(a.get('spend'))} за 2 дні")
+                    pay.setdefault(n, []).append(f"• {esc(ident.get('name') or '')} · профіль «{esc(prof)}» · всього витрачено {money(life(a) or a.get('spend'))}")
     for n, lst in byb.items():
         lst.sort()
         profs = {}
         for x in lst: profs[x[4]] = profs.get(x[4], 0) + 1
         mass = [p for p, c in profs.items() if c >= TH['mass_ban']]
-        txt = f"🚫 <b>Бани: {len(lst)}</b> · {esc(n)}\n" + '\n'.join(
-            f"• {esc(str(nm))} (профіль «{esc(p)}») · {t:%H:%M} · {esc(rs) if rs and rs != 'None' else 'причина не вказана'} · {money(sp)} за 2 дні" for t, nm, rs, sp, p in lst[:15])
+        def bl(t, nm, rs, sp, p, cm):
+            s_ = f"• {esc(str(nm))} (профіль «{esc(p)}») · {t:%H:%M} · {esc(rs) if rs and rs != 'None' else 'причина не вказана'} · всього витрачено {money(sp)}"
+            if cm: s_ += "\n   РК: " + ', '.join(esc(c[:80]) for c in cm[:3]) + (f" +{len(cm) - 3}" if len(cm) > 3 else '')
+            return s_
+        txt = f"🚫 <b>Бани: {len(lst)}</b> · {esc(n)}\n" + '\n'.join(bl(*x) for x in lst[:15])
         if mass: txt += '\n🔴 <b>Масовий бан профілю: ' + ', '.join(f"«{esc(p)}» ({profs[p]})" for p in mass) + '</b> — схоже на проблему профілю'
         if n in pay: txt += f"\n\n💳 <b>Не пройшла оплата: {len(pay[n])}</b>\n" + '\n'.join(pay.pop(n)) + "\n👉 Перевір картку / погаси борг"
         send_to_buyer(n, txt)
@@ -566,47 +579,77 @@ def stale_check(ads):
 
 # ---------------- DAILY ----------------
 def daily(ads_today):
-    y = TODAY - dt.timedelta(days=1); w0 = TODAY - dt.timedelta(days=7)
-    # event-time (з дольотами)
-    ev = {}
-    for lab, a, b in [('t', TODAY, TODAY), ('y', y, y), ('w', w0, y)]:
-        for v in pivot(str(a), str(b), True, ['campaign_owner_uuid']):
-            ev.setdefault(v['group_0'], {})[lab] = [gm(v, 'ms'), gm(v, 'rev')]
-    # cohort (факт / прогноз), CPL, approve
-    co = {}; pdays = {}
-    for v in pivot(str(w0), str(TODAY), False, ['campaign_owner_uuid', 'destination_uuids[1]', 'created_at_day']):
-        d = dt.date.fromisoformat(v['group_2']); age = (TODAY - d).days; f = factor(v['group_1'], age)
-        q = pdays.setdefault(v['group_0'], {}).setdefault(d, [0, 0]); q[0] += gm(v, 'ms'); q[1] += gm(v, 'rev') * f
-        labs = ['t'] if d == TODAY else (['y', 'w'] if d == y else ['w'])
-        for lab in labs:
-            c = co.setdefault(v['group_0'], {}).setdefault(lab, [0, 0, 0, 0, 0])
-            c[0] += gm(v, 'ms'); c[1] += gm(v, 'rev'); c[2] += gm(v, 'rev') * f; c[3] += gm(v, 'r'); c[4] += gm(v, 'p')
-    def block(e, c):
-        out = []
-        for lab, nm in [('t', 'сьогодні'), ('y', 'учора'), ('w', '7 днів')]:
-            ms = c.get(lab, [0] * 5)[0] or e.get(lab, [0, 0])[0]
-            if not ms: continue
-            out.append(f"{nm} {money(ms)}: {pct(roi(c.get(lab,[0]*5)[1], ms))} / {pct(roi(e.get(lab,[0,0])[1], ms))} / {pct(roi(c.get(lab,[0]*5)[2], ms))}")
+    y = TODAY - dt.timedelta(days=1); w0 = TODAY - dt.timedelta(days=7); m0 = TODAY.replace(day=1)
+    def chunks(a, b):                                  # pivots over long ranges fail: ≤10-day pieces
+        out = []; s_ = a
+        while s_ <= b:
+            e_ = min(b, s_ + dt.timedelta(days=9)); out.append((s_, e_)); s_ = e_ + dt.timedelta(days=1)
         return out
-    tot_e = {lab: [sum(x.get(lab, [0, 0])[i] for x in ev.values()) for i in range(2)] for lab in 'tyw'}
-    tot_c = {lab: [sum(x.get(lab, [0] * 5)[i] for x in co.values()) for i in range(5)] for lab in 'tyw'}
-    lines = [f"📋 <b>Зведення</b> · {LNOW:%d.%m %H:%M}", "<i>факт / з дольотами / прогноз (+доліти до 30 днів)</i>", "", "👥 <b>Команда</b>"] + block(tot_e, tot_c)
+    # event-time (з дольотами): today, yesterday, month-to-date
+    ev = {}
+    for lab, a, b in [('t', TODAY, TODAY), ('y', y, y), ('m', m0, TODAY)]:
+        for a_, b_ in chunks(a, b):
+            for v in pivot(str(a_), str(b_), True, ['campaign_owner_uuid']):
+                x = ev.setdefault(v['group_0'], {}).setdefault(lab, [0, 0]); x[0] += gm(v, 'ms'); x[1] += gm(v, 'rev')
+    # cohort (факт) by day — today / yesterday / month, plus 7 days for the attention list
+    co = {}; pdays = {}
+    for a_, b_ in chunks(min(w0, m0), TODAY):
+        for v in pivot(str(a_), str(b_), False, ['campaign_owner_uuid', 'destination_uuids[1]', 'created_at_day']):
+            d = dt.date.fromisoformat(v['group_2']); age = (TODAY - d).days; f = factor(v['group_1'], age)
+            q = pdays.setdefault(v['group_0'], {}).setdefault(d, [0, 0]); q[0] += gm(v, 'ms'); q[1] += gm(v, 'rev') * f
+            labs = (['t'] if d == TODAY else ['y'] if d == y else []) + (['m'] if d >= m0 else []) + (['w'] if w0 <= d <= y else [])
+            for lab in labs:
+                c = co.setdefault(v['group_0'], {}).setdefault(lab, [0, 0, 0, 0, 0])
+                c[0] += gm(v, 'ms'); c[1] += gm(v, 'rev'); c[2] += gm(v, 'rev') * f; c[3] += gm(v, 'r'); c[4] += gm(v, 'p')
+    # running ad accounts (spend > 0): yesterday from the accounts table, today from today's Meta table
+    acc_y, acc_t = {}, {}
+    try:
+        for a in fbtable('Facebook\\AdAccounts', str(y), str(y), 1, [], max_pages=25):
+            n = (a.get('owner') or {}).get('name')
+            if (a.get('spend') or 0) > 0: acc_y[n] = acc_y.get(n, 0) + 1
+    except Exception as e: log('acc_y', e)
+    seen = set()
+    for x in ads_today:
+        aid = (x.get('facebook_ad_account') or {}).get('id') or x.get('facebook_ad_account_id'); n = (x.get('owner') or {}).get('name')
+        if aid and (x.get('spend') or 0) > 0 and aid not in seen: seen.add(aid); acc_t[n] = acc_t.get(n, 0) + 1
+    MN = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'][TODAY.month - 1]
+    def fl(lab, c, e):                                 # "$spend · ROI fact / з дольотами"
+        ms = c.get(lab, [0] * 5)[0] or e.get(lab, [0, 0])[0]
+        if not ms: return None
+        pr = e.get(lab, [0, 0])[1] - ms
+        mark = '🟢' if pr > 0 else '🔴'
+        return f"{mark} {money(ms)} · ROI {pct(roi(c.get(lab, [0] * 5)[1], ms))} / з дольотами <b>{pct(roi(e.get(lab, [0, 0])[1], ms))}</b>"
+    def report(names, title):
+        U = [u for u in set(co) | set(ev) if OW.get(u, u) in names]
+        te = {lab: [sum(ev.get(u, {}).get(lab, [0, 0])[i] for u in U) for i in range(2)] for lab in 'tym'}
+        tc = {lab: [sum(co.get(u, {}).get(lab, [0] * 5)[i] for u in U) for i in range(5)] for lab in 'tym'}
+        L = [f"📋 <b>{title}</b> · {LNOW:%d.%m %H:%M}", "<i>ROI: факт / з дольотами (як в AIO)</i>", "", "👥 <b>Команда</b>"]
+        for lab, nm in [('t', 'сьогодні'), ('y', f'учора {y:%d.%m}'), ('m', f'{MN} (з {m0:%d.%m})')]:
+            s_ = fl(lab, tc, te)
+            if s_: L.append(f"{nm}: {s_}")
+        L.append(f"🗂 кабінетів у роботі: учора {sum(v for k, v in acc_y.items() if k in names)} · сьогодні {sum(v for k, v in acc_t.items() if k in names)}")
+        rows = []
+        for u in U:
+            n = OW.get(u, u); c = co.get(u, {}); e = ev.get(u, {})
+            mms = c.get('m', [0] * 5)[0] or e.get('m', [0, 0])[0]
+            if mms < 100 and not c.get('y', [0])[0]: continue
+            rows.append((mms, n, c, e))
+        L += ["", "<b>Баєри</b>"]
+        for _, n, c, e in sorted(rows, key=lambda x: -x[0]):
+            tag = f"<b>{esc(n)}</b>"
+            extra = []
+            if acc_y.get(n): extra.append(f"🗂 {acc_y[n]}")
+            nb = (S.get('bans24') or {}).get(n)
+            if nb: extra.append(f"🚫 {nb}")
+            if n in BUY and not buyer_chats(n): extra.append("⚪️ без бота")
+            L.append("")
+            L.append(tag + (' · ' + ' · '.join(extra) if extra else ''))
+            sy, sm = fl('y', c, e), fl('m', c, e)
+            L.append(f"учора: {sy or 'витрат немає'}")
+            if sm: L.append(f"{MN}: {sm}")
+        return L
+    lines = report(set(OW.values()), 'Зведення')
     uuid_by_name = {v: k for k, v in OW.items()}
-    rows = []
-    for u, c in co.items():
-        n = OW.get(u, u); w = c.get('w', [0] * 5); yy = c.get('y', [0] * 5); e = ev.get(u, {})
-        if w[0] < 500: continue
-        rows.append((w[0], n, w, yy, e))
-    lines += ["", "<b>Баєри</b> · 7 днів (факт / з дольотами / прогноз) · учора · CPL · approve"]
-    for _, n, w, yy, e in sorted(rows, key=lambda x: -x[0]):
-        be = (S.get('be') or {}).get(n)
-        line = f"<b>{esc(n)}</b> {money(w[0])}: {pct(roi(w[1], w[0]))} / {pct(roi(e.get('w',[0,0])[1], w[0]))} / {pct(roi(w[2], w[0]))}"
-        if yy[0]: line += f" · учора {pct(roi(yy[1], yy[0]))} / {pct(roi(e.get('y',[0,0])[1], yy[0]))}"
-        if w[3]: line += f" · ${w[0]/w[3]:.2f} · {w[4]/w[3]*100:.1f}%"
-        nb = (S.get('bans24') or {}).get(n)
-        if nb: line += f" · 🚫{nb}"
-        if n in BUY and not buyer_chats(n): line += " · ⚪️"
-        lines.append(line)
     und = dict(S.get('und_prev') or {})
     for k, v in (S.get('und') or {}).items():
         if k != 'd': und[k] = und.get(k, 0) + v
@@ -639,6 +682,15 @@ def daily(ads_today):
     dh = data_health_line()
     if dh: lines += ["", dh]
     send_head('\n'.join(lines))
+    for c in PM_W: OUT.append((c, '\n'.join(lines)))                          # PM gets the same summary
+    for u, w in (CFG.get('watchers') or {}).items():                            # coach / team lead: same summary for their buyers
+        if w.get('role') != 'mentor': continue
+        bs = set(w.get('buyers') or []) | ({w['self']} if w.get('self') else set())
+        cs = [str((SRV.get('watchers') or {}).get(u))] if (SRV.get('watchers') or {}).get(u) else buyer_chats(w.get('self'))
+        try:
+            ml = report(bs, f"Зведення по команді · {w.get('name') or u}")
+            for c in cs: OUT.append((c, '\n'.join(ml)))
+        except Exception as e: log('mentor summary', e)
     A, per = cpl_data()
     # per-buyer: FB campaigns last 3 full days
     d3a = TODAY - dt.timedelta(days=3)
@@ -807,7 +859,7 @@ def recommendations(n, A):
         if not mine or t[0] < 1500 or t[4] < 2: continue
         if any(o2 == of and overlap(g2, gg) for (g2, o2) in mine): continue
         r_ = roi(t[3], t[0])
-        if r_ >= 20: tryit.append((r_ + (15 if gg in my_geos else 0), f"{gg} · {esc(of)} — у команди ROI {pct(r_)}, CPL ~${t[0]/max(t[1],1):.2f}, approve {t[2]/max(t[1],1)*100:.1f}%"))
+        if r_ >= 20: tryit.append((r_ + (15 if gg in my_geos else 0), f"{gg} · {esc(of)} — у команди в плюсі, CPL ~${t[0]/max(t[1],1):.2f}, approve {t[2]/max(t[1],1)*100:.1f}%"))
     if scale: out += ["", "🚀 <b>Гео × офер: масштабуй</b> (7 днів дозрілих кліків)"] + ['• ' + l for _, l in sorted(scale, reverse=True)[:4]]
     if off: out += ["", "🔻 <b>Варто вимкнути або переробити</b>"] + ['• ' + l for _, l in sorted(off)[:4]]
     if watch: out += ["", "👀 <b>Зверни увагу</b>"] + ['• ' + l for _, l in sorted(watch)[:4]]
@@ -1355,11 +1407,13 @@ def _top(qd, n, idx, title):
                     for i in range(w): a[i] += x[i]
         return agg, team
     eA, eT = collect(EC, 4); cA, cT = collect(A, 5)
+    def tline(mark, k, e):                       # team line for a buyer: no team money / ROI / profit
+        return f"{mark} {esc(k)} — CPL ${e[0]/max(e[1],1):.2f}" + (f" · approve {e[2]/e[1]*100:.1f}%" if e[1] and e[2] <= e[1] and not (e[2] >= 3 and e[3] / e[2] < 15) else '')
     def line(mark, k, e, c):
         fact = f" · факт {pct(roi(c[4], c[0]))}" if c and c[0] >= 50 else ''
         return (f"{mark} {esc(k)} — {money(e[0])} · ROI <b>{pct(roi(e[3], e[0]))}</b> · профіт {money(e[3] - e[0])}{fact}"
                 f" · CPL ${e[0]/max(e[1],1):.2f}" + (f" · approve {e[2]/e[1]*100:.1f}%" if e[1] and e[2] <= e[1] and not (e[2] >= 3 and e[3] / e[2] < 15) else ''))
-    out = [f"{title} · {_who(n)}", "<i>ROI і профіт — як в AIO (Last 7 days, за часом події); «факт» — лише кліки цього тижня, без майбутніх дольотів. Сортування за профітом, AI-дейтинг і класику не змішую.</i>"]
+    out = [f"{title} · {_who(n)}", "<i>ROI і профіт — як в AIO (Last 7 days, за часом події); «факт» — лише кліки цього тижня, без майбутніх дольотів. Сортування за профітом, AI-дейтинг і класику не змішую.</i>"] + (["<i>По команді — лише CPL і approve; спенд, ROI і профіт команди не показую.</i>"] if n else [])
     verts = sorted({v for v, _ in eT}, key=lambda v: -sum(x[0] for (v2, _), x in eT.items() if v2 == v))
     tot = {v: sum(x[0] for (v2, _), x in eT.items() if v2 == v) or 1 for v in verts}
     for v in verts:
@@ -1373,7 +1427,7 @@ def _top(qd, n, idx, title):
         tl = sorted([(e[3] - e[0], k, e) for (v2, k), e in eT.items() if v2 == v and e[0] >= thr], reverse=True)
         if tl and (block or not n or v in {v2 for v2, _ in eA}):
             block.append(f"<u>найкращі по команді</u> (від {money(thr)})")
-            block += [line('🏆' if pf >= 0 else '🔴', k, e, cT.get((v, k))) for pf, k, e in tl[:5]]
+            block += [(tline('🏆' if pf >= 0 else '🔴', k, e) if n else line('🏆' if pf >= 0 else '🔴', k, e, cT.get((v, k)))) for pf, k, e in tl[:5]]
         if idx == 'geo' and block:
             combos = {}
             for (b, gg, of), e in EC.items():
@@ -1381,7 +1435,7 @@ def _top(qd, n, idx, title):
                 t = combos.setdefault((gg, of), [0] * 4)
                 for i in range(4): t[i] += e[i]
             cl = sorted([(e[3] - e[0], k, e) for k, e in combos.items() if e[0] >= thr], reverse=True)[:3]
-            if cl: block += ["<u>найкращі звʼязки гео × офер</u>"] + [f"• {g} · {esc(o)} — ROI {pct(roi(e[3], e[0]))} · профіт {money(e[3] - e[0])} · {money(e[0])}" for pf, (g, o), e in cl]
+            if cl: block += ["<u>найкращі звʼязки гео × офер</u>"] + [(f"• {g} · {esc(o)} — CPL ${e[0]/max(e[1],1):.2f}" + (f" · approve {e[2]/e[1]*100:.1f}%" if e[1] and e[2] <= e[1] else '')) if n else f"• {g} · {esc(o)} — ROI {pct(roi(e[3], e[0]))} · профіт {money(e[3] - e[0])} · {money(e[0])}" for pf, (g, o), e in cl]
         if block: out += ["", f"<b>{esc(v)}</b>"] + block
     if n and not eA: out.append("\nУ тебе за 7 днів немає даних із витратами від $100.")
     return out
@@ -1405,7 +1459,7 @@ def _diag(n, gg, of, x, T):
             if ap < 0.85 * be[2]: return 'appr', f"у команди немає даних для порівняння, але approve {ap*100:.1f}% нижчий за твій звичний {be[2]*100:.1f}%"
         return 'data', "у команди мало даних для порівняння, а твої CPL і approve у звичних межах"
     tcpl, tap, troi = tm[0] / tm[1], tm[2] / tm[1], roi(tm[3], tm[0])
-    if troi <= -10: return 'offer', f"у команди{lab} теж мінус (ROI {pct(troi)}) — слабкий офер/гео, не твоя помилка"
+    if troi <= -10: return 'offer', f"у команди{lab} теж мінус — слабкий офер/гео, не твоя помилка"
     hi, lo = cpl > 1.15 * tcpl, ap < 0.85 * tap
     if len(x) >= 5 and x[2] >= 3 and x[4] / x[2] < 15: lo = False      # SPL: approve not comparable
     if hi and lo: return 'both', f"реги дорожчі (${cpl:.2f} проти ${tcpl:.2f}) і approve нижчий ({ap*100:.1f}% проти {tap*100:.1f}%) за команду{lab}"
@@ -1623,7 +1677,7 @@ def q_be(qd, n, arg=None, head=False):
     if shown == 0: out.append("\n" + ("У тебе за цим фільтром немає звʼязок із достатніми даними (від 40 рег і 3 покупок за D-10…D-4)." if n else "Замало даних по цьому фільтру (від 40 рег і 3 покупок за D-10…D-4)."))
     if n:
         other = sorted([(roi(t[3], t[0]), k, t) for k, t in team.items() if k not in mine and t[1] >= 60 and t[2] >= 5 and t[0] >= 500], reverse=True)[:4]
-        if other: out += ["\n<b>Інші офери під цей фільтр у команди</b>"] + [f"• {esc(g)} · {esc(o)} — до ${t[3]/t[1]:.2f} за регу · ROI команди {pct(r)}" for r, (g, o), t in other]
+        if other: out += ["\n<b>Інші офери під цей фільтр у команди</b>"] + [f"• {esc(g)} · {esc(o)} — до ${t[3]/t[1]:.2f} за регу" for r, (g, o), t in other]
     out.append("\n<i>Інший фільтр: «беззбиткова DE AI», «беззбиткова US класика», «беззбиткова candy», «беззбиткова усі».</i>")
     return out
 
@@ -1665,7 +1719,10 @@ def q_combo(qd, n, arg=None, head=False):
         if n:
             mine = block('👤 ти', eM.get(k), cM.get(k), bM.get(k))
             out += mine or ['👤 у тебе на цій звʼязці витрат немає']
-        out += block('👥 команда', eT.get(k), cT.get(k), bT.get(k))
+        if head: out += block('👥 команда', eT.get(k), cT.get(k), bT.get(k))
+        else:
+            e, b = eT.get(k), bT.get(k)
+            if e and e[1]: out.append(f"👥 команда: CPL ${e[0]/e[1]:.2f}" + (f" · approve {e[2]/e[1]*100:.1f}%" if e[2] <= e[1] else '') + (f" · беззбиткова CPL ${b[3]/b[1]:.2f}" if b and b[1] >= 30 else ''))
         if head and not n:
             per = sorted([(x[0], b, x) for (b, g2, o2), x in EC.items() if (g2, o2) == k and x[0] >= 100], reverse=True)[:6]
             if per: out.append('   хто ллє: ' + ', '.join(f"{esc(b)} {money(x[0])} ({pct(roi(x[3], x[0]))})" for _, b, x in per))
@@ -1708,6 +1765,7 @@ def q_adv(qd, n, arg=None, head=False):
         for i in range(5): t[i] += x[i]
     flt = ' · '.join(x for x in [geo, ' '.join(osub) if osub else None] if x) or 'усі'
     ln = lambda x: f"{money(x[0])} · ROI <b>{pct(roi(x[4], x[0]))}</b> · EPC ${x[4]/max(x[1],1):.2f} · approve {x[3]/max(x[2],1)*100:.1f}% · ${x[4]/max(x[3],1):.0f}/пок."
+    if not head: ln = lambda x: f"EPC ${x[4]/max(x[1],1):.2f} · approve {x[3]/max(x[2],1)*100:.1f}% · ${x[4]/max(x[3],1):.0f}/пок."
     out = [f"🤝 <b>Рекламодавці · {esc(flt)}</b> <i>(30 днів, факт без дольотів)</i>"]
     for adv, t in sorted(tot.items(), key=lambda kv: -kv[1][0])[:8]:
         if t[0] < 300: continue
@@ -1810,8 +1868,9 @@ def q_pwa(n):
         lab = f"Команда на твоїх гео ({', '.join(top_geo)})" if top_geo else "Команда"
     else: cond, lab = (lambda x: True), "Команда"
     team = sorted([(k, t) for k, t in agg(cond).items() if t[0] >= 500], key=lambda kv: -(kv[1][3] * F - kv[1][0]))
-    out += ["", f"<b>{lab}</b>"] + ([ln(k, t) for k, t in team[:6]] or ["Мало даних."])
-    if len(team) > 3: out += ["", "Слабкі з великим спендом: " + ', '.join(f"{esc(k)} ({pct(roi(t[3]*F, t[0]))})" for k, t in sorted(team, key=lambda kv: kv[1][3]*F - kv[1][0])[:2] if t[3]*F < t[0])]
+    tl = (lambda k, t: f"{'🏆' if t[3] * F >= t[0] else '🔴'} <b>{esc(k)}</b> — CPL ${t[0]/max(t[1],1):.2f} · approve {t[2]/max(t[1],1)*100:.1f}%") if n else ln
+    out += ["", f"<b>{lab}</b>" + (" <i>(за профітом; цифри команди — лише CPL і approve)</i>" if n else '')] + ([tl(k, t) for k, t in team[:6]] or ["Мало даних."])
+    if len(team) > 3 and not n: out += ["", "Слабкі з великим спендом: " + ', '.join(f"{esc(k)} ({pct(roi(t[3]*F, t[0]))})" for k, t in sorted(team, key=lambda kv: kv[1][3]*F - kv[1][0])[:2] if t[3]*F < t[0])]
     return out
 
 def evening_summary(ads):
@@ -1916,7 +1975,9 @@ def custom_report(n, inp, head):
             k = tuple(key(x)[i] for i, g in enumerate(gb) if g != 'buyer'); t = T.setdefault(k, [0] * 5)
             for i, f in enumerate(('spend', 'visits', 'regs', 'purchases', 'revenue')): t[i] += x[f]
         tt = [sum(t[i] for t in T.values()) for i in range(5)]
-        out += ["", "КОМАНДА (усі баєри разом, без імен; ті самі фільтри): " + ln(tt)]
+        if not head:        # buyers never see team spend / ROI / profit / volumes
+            ln = lambda t: f"CPL ${t[0]/max(t[2],1):.1f} · approve {t[3]/max(t[2],1)*100:.1f}%" + (f" · EPC ${t[4]/t[1]:.2f}" if t[1] else '')
+        out += ["", "КОМАНДА (усі баєри разом, без імен; ті самі фільтри" + ("; лише CPL / approve / EPC — спенд, ROI і профіт команди баєру не показуються" if not head else '') + "): " + ln(tt)]
         tk = sorted(T.items(), key=lambda kv: kv[0] if sort == 'key' else -kv[1][0])
         for k, t in tk[:lim]:
             if t[0] >= max(mn, 1) or t[4] >= mn: out.append('команда · ' + ' | '.join(str(x) for x in k) + ': ' + ln(t))
@@ -1998,11 +2059,12 @@ def q_vs(qd, n):
         oth = [(roi(y[3], y[0]), b, y) for (b, g2, o2), y in A.items() if g2 == g and o2 == o and b != n and y[0] >= 300 and y[1] >= 20]
         team = _sum([y for (b, g2, o2), y in A.items() if g2 == g and o2 == o])
         out.append(f"\n<b>{esc(g)} · {esc(o)}</b>")
-        def row(lab, y, vb=None):
+        def row(lab, y, vb=None, own=False):
             vs_ = (V.get((vb, g)) or V.get((vb, '*'))) if vb else None
             vtxt = f" · відео {vs_[1]/vs_[0]*100:.0f}%" if vs_ and vs_[0] >= 50 else ''
+            if not own: return f"{lab}: CPL ${y[0]/max(y[1],1):.2f}{_apx(y)}{vtxt}"          # other buyers / team: no money, ROI
             return f"{lab}: CPL ${y[0]/max(y[1],1):.2f}{_apx(y)} · ROI <b>{pct(roi(y[3], y[0]))}</b> · {money(y[0])}{vtxt}"
-        out.append(row('👤 ти', x, n))
+        out.append(row('👤 ти', x, n, True))
         if oth:
             r_, b, y = max(oth)
             out.append(row('🏆 кращий у команді', y, b))
@@ -2100,7 +2162,7 @@ def q_place(qd, n):
     for k, x in sorted(M.items(), key=lambda kv: -kv[1][0])[:12]:
         if x[0] < 30: continue
         r_ = roi(x[3] * km, x[0]); t = T.get(k)
-        tr = f" · у команди {pct(roi(t[3] * kt, t[0]))}" if t and t[0] >= 300 else ''
+        tr = (f" · у команди CPL ${t[0]/max(t[1],1):.2f}" if n else f" · у команди {pct(roi(t[3] * kt, t[0]))}") if t and t[0] >= 300 else ''
         sh = x[0] / tm[0]
         mark = '🔴' if (sh >= 0.05 and r_ < 0 and (r_ <= r_all - 15 or r_ <= -30)) else '🟢' if r_ >= max(r_all, 0) + 15 else '⚪️'
         if mark == '🔴': bad.append((k, x[0], r_))
@@ -2262,9 +2324,8 @@ if __name__ == '__main__':
         S['bans24'] = b24
         if first:
             send_head(f"🟢 <b>Алертинг AIO запущено</b>: баєри {', '.join(BUY)}, перевірка щогодини, зведення о 9:30.\nБани за останню добу: " + ', '.join(f"{k} — {v}" for k, v in b24.items()) + "\nАлерти по баєрах йдуть сюди, доки вони не натиснуть Start у боті.")
-        else:
-            hourly_bans(accs)
         ads2 = fbtable('Facebook\\Ads', str(TODAY - dt.timedelta(days=1)), str(TODAY), 20, list(MET.values()), max_pages=7)
+        if not first: hourly_bans(accs, list(ads2) + list(ads))
         try: load_mix()
         except Exception as e: log('mix err', e)
         log('ads 2d', len(ads2))
