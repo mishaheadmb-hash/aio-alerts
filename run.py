@@ -443,7 +443,7 @@ def be_for(n, camp_name):
         if w >= 15:
             epl = sum(x[2] * co.get(f"{x[0]}|{x[1]}", od.get(x[1], 0)) for x in rows if f"{x[0]}|{x[1]}" in co or x[1] in od) / w
             old = ((S.get('beg') or {}).get(n, {}).get(gg) if gg else None) or (S.get('be') or {}).get(n) or [0, 0, 0.06]
-            return [round(epl, 2), old[1], old[2]], gg
+            return [round(epl, 2), old[1] or round(epl / max(old[2] or 0.06, 0.01), 1), old[2] or 0.06], gg
     g = (S.get('beg') or {}).get(n, {}).get(gg) if gg else None
     if g: return g, gg
     return (S.get('be') or {}).get(n), None
@@ -718,7 +718,7 @@ def daily(ads_today):
             ra = roi(rev * f3, ms)
             be, gg = be_for(n, k)
             if ms >= TH['scale_ms'] and p >= TH['scale_p'] and ra >= TH['scale_roi']: good.append((k, ms, r, p, ra))
-            elif be and ms >= TH['nores_cpa'] * be[1] and p <= 1: bad.append((k, ms, r, p, ra, be))
+            elif be and be[1] and ms >= TH['nores_cpa'] * be[1] and p <= 1: bad.append((k, ms, r, p, ra, be))
             elif be and ra < 0 and r >= 20 and ms / r <= TH['be_lo'] * be[0] and pois_le(p, r * be[2]) >= 0.1: hold.append((k, ms, r, p, ra, be))
         top3[n] = [[k, round(ms), round(ra)] for k, ms, r, p, ra in sorted(good, key=lambda g: -g[1])[:6]]
         msg = []
