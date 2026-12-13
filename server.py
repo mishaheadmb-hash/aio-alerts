@@ -30,7 +30,17 @@ def log(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
 # ---------------- server state (chats, counters, questions log) ----------------
 SS = {}; SS_LOCK = threading.Lock(); DIRTY = [False]
 def load_srv():
-    st = R.srv_state() or {}
+    st = None
+    for i in range(20):                               # never start from an empty state because a Telegram read failed
+        st = R.srv_state()
+        if st is not None: break
+        log('srv state unreadable, retry'); time.sleep(30)
+    if st is None: raise SystemExit('server state unreadable')
+    for n, ids in (R.CFG.get('chat_seed') or {}).items():     # git-backed backup of buyer↔chat links
+        cur = st.setdefault('chats', {}).setdefault(n, [])
+        for i in ids:
+            if str(i) not in {str(x) for x in cur}: cur.append(i)
+    st['watchers'] = {**(R.CFG.get('watcher_seed') or {}), **(st.get('watchers') or {})}
     st.setdefault('chats', {}); st.setdefault('unmatched', {}); st.setdefault('cnt', {}); st.setdefault('qlog', []); st.setdefault('docs', [])
     return st
 
@@ -70,6 +80,11 @@ class Cache:
             if not isinstance(cur, list): cur = st['chats'][n] = [cur]
             for i in ids:
                 if str(i) not in {str(x) for x in cur}: cur.append(i)
+        with SS_LOCK:                              # heal: chats known to the hourly run but missing here
+            for n, ids in (st.get('chats') or {}).items():
+                cur = SS.setdefault('chats', {}).setdefault(n, [])
+                for i in (ids if isinstance(ids, list) else [ids]):
+                    if str(i) not in {str(x) for x in cur}: cur.append(i); DIRTY[0] = True
         R.S.clear(); R.S.update(st)
         ads = R.fbtable('Facebook\\Ads', str(R.TODAY), str(R.TODAY), 10, list(R.MET.values()))
         accs = R.fbtable('Facebook\\AdAccounts', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 1, [])
@@ -144,7 +159,7 @@ def is_direct(text):
 def direct(chat, n, head, text):
     key, arg = R.parse_q(text, head)
     if key == 'pack' and not arg: key = 'packhelp'
-    if head and arg and key not in ('pack', 'be', 'combo'):
+    if head and arg and key not in ('pack', 'be', 'combo', 'geooff', 'meteam'):
         b = next((x for x in R.BUY if x.lower() == arg.lower().lstrip('@')), None)
         if not b: return send(chat, f"Не знайшов баєра «{R.esc(arg)}».", R.KB_SMALL)
         n = b
@@ -155,7 +170,7 @@ def direct(chat, n, head, text):
     with Typing(chat):
         qd = CACHE.get()
         try:
-            body = R.q_pack(qd, n, arg) if key == 'pack' else R.q_be(qd, n, arg, head) if key == 'be' else R.q_combo(qd, n, arg, head) if key == 'combo' else R.QFN[key](qd, n)
+            body = R.q_pack(qd, n, arg) if key == 'pack' else R.q_be(qd, n, arg, head) if key == 'be' else R.q_combo(qd, n, arg, head) if key == 'combo' else R.q_geooff(qd, n, arg, head) if key == 'geooff' else R.q_meteam(qd, n, arg, head) if key == 'meteam' else R.QFN[key](qd, n)
         except Exception:
             traceback.print_exc(); body = ["⚠️ Не вдалося зібрати відповідь, спробуй ще раз за хвилину."]
     kb = R.KB_SMALL
@@ -218,6 +233,8 @@ SYSTEM = f"""Ти — AI-копія Андрія (Andrii Shushkovskyi), Head of 
 - Баєр бачить тільки свої дані. Хед і СЕО бачать усю команду (у інструментів є параметр buyer). Не розкривай баєру імена й цифри інших баєрів.
 - Будь-яке питання про конкретну країну й/або офер (спенд, ROI, CPL на US × Golove тощо) — виклич geo_offer_stats: він дає точний зріз країна × офер. Не вигадуй і не оцінюй «десь між» — бери цифри з інструменту. Гео — реальна країна візиту (US, CA, AU окремо, без пулів ENG).
 - Питання про рекламодавців (Candy, Lovescape/Stripcash, Golove, Xotic…: EPC, CR, approve, ставки по гео) — один виклик advertiser_stats з filter «усі» або назвою, не перебирай офери по одному.\n- БАЄРУ НІКОЛИ не показуй спенд, ROI, профіт чи обсяги (реги, покупки) команди або інших баєрів — ні цифрами, ні «≈». Про команду можна лише: CPL, approve, EPC, беззбиткова CPL і якісно «у команди в плюсі / в мінусі». Свої цифри баєра — повністю.
+- У КОЖНІЙ відповіді з цифрами пиши період, за який вони (напр. «за 07–13.12» або «сьогодні станом на 14:20»), і чи це факт без дольотів, чи з дольотами.
+- Запит за кілька місяців: custom_report з group_by ["month"] (до ~6 місяців за раз, один виклик), а не багато дрібних. Відповідь «що заливати» будуй з тих самих даних: топ гео × офер за профітом і що варто тестувати.
 - PWA / «пва» / преленд = прелендинг (у AIO це Landing 1: «PWA NSFW +18 | ENG», «PWA Candy AI Game | FR» тощо). Для «яка PWA/преленд краща», «топ пва», «як конвертить PWA X» — custom_report з group_by ["landing"] (можна разом з country чи offer). Ніколи не трактуй «пва» як PVA-акаунти.
 - Коли баєр питає про просадку (конверт, approve, CPL, EPC, ROI) — порівняй з командою: custom_report з compare_team=true за той самий період і розріз. Скажи прямо: «просіла тільки в тебе» (тоді шукати у своїх зв'язках/креативах/пачках) або «просіла в усій команді» (тоді схоже на загальну причину: рекл, офер, оновлення у Facebook, трекер). Імен інших баєрів не називай.
 - Якщо питання розмите (не ясно гео, офер чи напрямок) — дай коротку загальну картину і в кінці постав 1 уточнююче питання з варіантами: по якому гео / оферу / напрямку (AI-дейтинг, класичний…) копнути глибше.
@@ -254,7 +271,7 @@ TOOLS = [
       {'filter': {'type': 'string'}}, ['filter']),
     T('advertiser_stats', 'Рекламодавці (Candy.ai, Stripcash/Lovescape, golove.ai, XoticAI…) за 30 днів, факт без дольотів: по кожному рекламодавцю й країні — спенд, ROI, EPC (дохід/візит), approve, $ за покупку (без CR). filter: частина назви рекламодавця і/або країна, напр. "candy", "stripcash AU", "AU", "усі". Один виклик — одразу всі рекламодавці.',
       {'filter': {'type': 'string'}}, ['filter']),
-    T('custom_report', 'УНІВЕРСАЛЬНИЙ звіт по трекеру AIO для будь-якого запиту, який не покривають інші інструменти: довільний період (since/until, до 92 днів; можна порівнювати періоди двома викликами), групування group_by з [buyer, country, offer, advertiser, direction, campaign, landing (прелендинг/PWA), day, week, month] у будь-якій комбінації, фільтри (частина назви, кілька через кому), mode fact (факт без дольотів, за замовчуванням) або aio (як в AIO, з дольотами). Метрики: спенд, ROI, профіт, реги, CPL, покупки, approve, EPC. sort: spend|profit|roi|loss|key.',
+    T('custom_report', 'УНІВЕРСАЛЬНИЙ звіт по трекеру AIO для будь-якого запиту, який не покривають інші інструменти: довільний період (since/until, до 92 днів, а з group_by month — до 6 місяців; можна порівнювати періоди двома викликами), групування group_by з [buyer, country, offer, advertiser, direction, campaign, landing (прелендинг/PWA), day, week, month] у будь-якій комбінації, фільтри (частина назви, кілька через кому), mode fact (факт без дольотів, за замовчуванням) або aio (як в AIO, з дольотами). Метрики: спенд, ROI, профіт, реги, CPL, покупки, approve, EPC. sort: spend|profit|roi|loss|key.',
       {'since': {'type': 'string', 'description': 'YYYY-MM-DD'}, 'until': {'type': 'string', 'description': 'YYYY-MM-DD, за замовчуванням сьогодні'},
        'group_by': {'type': 'array', 'items': {'type': 'string', 'enum': ['buyer', 'country', 'offer', 'advertiser', 'direction', 'campaign', 'landing', 'day', 'week', 'month']}},
        'mode': {'type': 'string', 'enum': ['fact', 'aio']}, 'country': {'type': 'string'}, 'offer': {'type': 'string'}, 'advertiser': {'type': 'string'},
@@ -400,7 +417,8 @@ def ask_llm(chat, n, head, text, watcher=None, role='creo'):
     if watcher: tools = [t for t in tools if t.get('name') in wtools(role)]
     else: tools = [t for t in tools if t.get('name') != 'my_creatives']
     resp = None; U = [0, 0, 0, 0]
-    for step in range(14):
+    long_q = bool(re.search(r'місяц|месяц|жовт|листоп|грудн|октяб|ноябр|декабр|квартал|за \d+ дн|\d{2}\.\d{2}\s*[-–]', text.lower()))
+    for step in range(24 if long_q else 16):
         try:
             resp = client.messages.create(model=MODEL, max_tokens=2500, tools=tools, messages=msgs,
                                           system=[{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral'}}, {'type': 'text', 'text': ctx}])
@@ -507,21 +525,24 @@ def handle(m):
     if key != 'llm': return direct(chat, n, head, text)
     day = SS['cnt'].setdefault(str(R.TODAY), {})
     lim = LIMIT_HEAD if head else LIMIT_BUYER
-    if day.get(chat, 0) >= lim:
+    ack = bool(re.fullmatch(r'\s*(так|да|ага|ок|окей|ok|okay|yes|ні|нет|no|дякую|спасибо|спс|thanks|\+|👍|🙏|ясно|зрозумів|понял|давай|го|ты здесь\??|ти тут\??)[\s.!?)]*', text.lower()))
+    if day.get(chat, 0) >= lim and not ack:
         send(chat, f"На сьогодні ліміт {lim} питань своїми словами вичерпано 🙏 Кнопки меню працюють без обмежень, а завтра ліміт оновиться.", R.KB_SMALL)
         return
-    with SS_LOCK: day[chat] = day.get(chat, 0) + 1
+    if not ack:                                     # short replies like «так», «ок», «дякую» don't use up the daily limit
+        with SS_LOCK: day[chat] = day.get(chat, 0) + 1
     with Typing(chat):
         try:
             CACHE.get()
             ans = ask_llm(chat, n, head, text)
         except Exception as e:
             traceback.print_exc()
-            with SS_LOCK: day[chat] -= 1
+            if not ack:
+                with SS_LOCK: day[chat] -= 1
             return send(chat, "⚠️ Зараз не вийшло відповісти (сервіс AI недоступний). Спробуй за кілька хвилин або скористайся кнопками.", R.KB_SMALL)
     with SS_LOCK:
         if SS['qlog'] and SS['qlog'][-1].get('q') == 'llm': SS['qlog'][-1]['c'] = LAST_COST.get(chat)
-    left = lim - day[chat]
+    left = lim - day.get(chat, 0)
     send(chat, to_html(ans) + (f"\n\n<i>залишилось питань на сьогодні: {left}</i>" if left <= 5 else ''), R.KB_SMALL)
 
 def handle_watcher(chat, w, text):

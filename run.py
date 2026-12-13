@@ -144,7 +144,16 @@ def kyiv(ts):
 # ---------------- state ----------------
 TAG = 'MAS1:'; TAG2 = 'MAS2:'
 HEAD = '🧠 Памʼять алертингу AIO (службове — не видаляй і не відкріплюй)\n'
-def get_state():
+class StateUnreadable(Exception): pass
+
+def get_state(tries=4):
+    for i in range(tries):
+        try: return _get_state()
+        except StateUnreadable:
+            if i == tries - 1: raise
+            time.sleep(15 * (i + 1))
+
+def _get_state():
     """pinned message holds MAS2:{"fid","doc"} -> state JSON file in chat (or legacy MAS1:<json>)"""
     r = tg('getChat', chat_id=CFG['head_chat'])
     pm = (r.get('result') or {}).get('pinned_message') or {}
@@ -158,6 +167,7 @@ def get_state():
         if TAG in t: return json.loads(t.split(TAG, 1)[1]), mid
     except Exception as e:
         log('state read error', e)
+        raise StateUnreadable(str(e))
     return {}, mid
 
 def pinned_ptr():
@@ -173,12 +183,14 @@ def read_doc(fid):
     return json.loads(http(f"https://api.telegram.org/file/bot{CFG['tg_token']}/{fp}", timeout=60))
 
 def srv_state():
-    """state of the always-on bot server (chats, questions log, heartbeat)"""
-    try:
-        p, _ = pinned_ptr()
-        return read_doc(p['srv']['fid']) if p.get('srv') else {}
-    except Exception as e:
-        log('srv state read error', e); return {}
+    """state of the always-on bot server (chats, questions log, heartbeat); None = exists but could not be read"""
+    for i in range(3):
+        try:
+            p, _ = pinned_ptr()
+            return read_doc(p['srv']['fid']) if p.get('srv') else {}
+        except Exception as e:
+            log('srv state read error', e); time.sleep(10 * (i + 1))
+    return None
 
 def srv_alive(st2):
     try: return (NOW - dt.datetime.fromisoformat(st2['alive'])).total_seconds() < 1800     # heartbeat every 10 min
@@ -291,8 +303,7 @@ def send_to_buyer(name, text):
         if name in bs and mc not in chats:
             OUT.append((mc, f"👁 <i>{esc(name)}</i>" + ('' if chats else ' <i>(ще не натиснув Start)</i>') + "\n" + text))
     if name.lower() in NEWB:
-        for h in HEADS:
-            if h not in chats: OUT.append((h, f"👶 <i>новачок {esc(name)}</i>" + ('' if chats else ' <i>(ще не натиснув Start)</i>') + "\n" + text))
+        NEWQ.append((name, bool(chats), text))           # copies to heads go as one digest per run
         return
     if chats: return
     if BUY.get(name, {}).get('fwd'):
@@ -301,6 +312,19 @@ def send_to_buyer(name, text):
     if und.get('d') != str(TODAY):
         S['und_prev'] = {k: v for k, v in und.items() if k != 'd'}; und.clear(); und['d'] = str(TODAY)
     und[name] = und.get(name, 0) + 1
+
+NEWQ = []
+def newb_digest():
+    if not NEWQ: return
+    by = {}
+    for n, ok, t in NEWQ: by.setdefault((n, ok), []).append(t)
+    parts = [f"👶 <b>Новачки · алерти за перевірку {LNOW:%H:%M}</b> ({len(NEWQ)})"]
+    for (n, ok), ts in by.items():
+        parts.append(f"\n━━ <b>{esc(n)}</b>" + ('' if ok else ' <i>(ще не натиснув Start)</i>'))
+        parts += ts
+    txt = '\n'.join(parts)
+    for h in HEADS: OUT.append((h, txt))
+    NEWQ.clear()
 
 def send_head(text):
     for h in HEADS: OUT.append((h, text))
@@ -997,7 +1021,7 @@ def hourly_launch_verdict(ads2):
         pv = pois_le(d['p'], exp_p) if exp_p else 1
         r_now = roi(d['rev'], d['ms'])
         if cpl is None: v, tip = '🔴', 'жодної реги — ріж або міняй креативи'
-        elif r_now >= 20 and d['p'] >= 2: v, tip = '🟢', 'вже в плюсі — тримай, можна масштабувати'
+        elif roi(d['rev'] * CFG.get('creo_factor', 1.12), d['ms']) >= 15 and d['p'] >= 3: v, tip = '🟢', 'в плюсі з урахуванням дольотів (3+ покупки) — тримай, можна масштабувати'
         elif be and cpl <= TH['be_lo'] * be[0] and pv >= 0.1: v, tip = '🟡', 'реги дешевші за беззбиткову, але покупок ще мало — рано, тримай ще день'
         elif (be and cpl >= 1.2 * be[0]) or pv < 0.05: v, tip = '🔴', 'дорогі реги або мало покупок — ріж або переробляй'
         else: v, tip = '🟡', 'на межі — дай ще день і дивись на CPL та approve'
@@ -1201,23 +1225,23 @@ def weekly_reports(co_all):
 QBTN = {'📊 Моя статистика': 'stat', '📉 Чому я в мінусі': 'minus', '🏆 Топ офери': 'offers', '🌍 Топ гео': 'geo',
         '🖼 Мої креативи': 'creos', '🔥 Що зливає зараз': 'now', '💡 Що запустити / вимкнути': 'launch',
         '⚖️ Беззбиткова CPL': 'be', '🏦 Мої кабінети': 'accs', '🆚 Порівняй з кращим': 'vs', '📈 Скільки ще влити': 'scale',
-        '📍 Плейсменти': 'place', '🔎 Пачка за назвою': 'packhelp', '🧩 PWA': 'pwa'}
+        '📍 Плейсменти': 'place', '🔎 Пачка за назвою': 'packhelp', '🧩 PWA': 'pwa', '🌍 Офери на гео': 'geooff', '🆚 Я vs команда по гео': 'meteam'}
 MENU_ROWS = [['📊 Моя статистика', '📉 Чому я в мінусі'], ['🏆 Топ офери', '🌍 Топ гео'], ['🖼 Мої креативи', '🔥 Що зливає зараз'],
              ['💡 Що запустити / вимкнути', '⚖️ Беззбиткова CPL'], ['🆚 Порівняй з кращим', '📈 Скільки ще влити'],
-             ['📍 Плейсменти', '🔎 Пачка за назвою'], ['🧩 PWA', '🏦 Мої кабінети']]
+             ['🌍 Офери на гео', '🆚 Я vs команда по гео'], ['📍 Плейсменти', '🔎 Пачка за назвою'], ['🧩 PWA', '🏦 Мої кабінети']]
 QCMD = {'stat': 'stat', 'minus': 'minus', 'offers': 'offers', 'geo': 'geo', 'creos': 'creos', 'now': 'now', 'launch': 'launch',
         'be': 'be', 'rank': 'rank', 'accs': 'accs', 'menu': 'menu', 'help': 'menu', 'start': 'start', 'vs': 'vs', 'scale': 'scale',
-        'place': 'place', 'pack': 'pack', 'combo': 'combo', 'pwa': 'pwa'}
+        'place': 'place', 'pack': 'pack', 'combo': 'combo', 'pwa': 'pwa', 'geooff': 'geooff', 'meteam': 'meteam'}
 QKW = [('pwa', ['pwa', 'пва', 'преленд', 'прелендинг']), ('be', ['беззбит', 'безубыт', 'безбит', 'ціна рег', 'вартість рег', 'cpl']), ('place', ['плейсмент', 'placement', 'reels', 'рілс', 'рилс', 'stories', 'сторіс', 'audience network', 'marketplace']),
        ('scale', ['влити', 'влить', 'масштаб', 'бюджет']), ('vs', ['порівн', 'сравн', 'кращ', 'лучш']),
        ('minus', ['мінус', 'минус', 'чому', 'почему', 'просі', 'проса', 'падає', 'збит', 'убыт']), ('launch', ['запуст', 'вимкн', 'выключ', 'тестув']),
        ('creos', ['крео', 'креатив']), ('offers', ['офер', 'оффер', 'offer']),
        ('geo', ['гео', 'geo', 'країн', 'стран']), ('now', ['злива', 'слива', 'зараз', 'сейчас']),
-       ('accs', ['кабінет', 'кабинет', 'бан', 'акк', 'баланс']), ('stat', ['стат', 'roi', 'рой', 'профіт', 'профит'])]
+       ('accs', ['кабінет', 'кабинет', 'бан', 'акк', 'баланс']), ('meteam', ['проти команди', 'против команды', 'vs команд']), ('stat', ['стат', 'roi', 'рой', 'профіт', 'профит'])]
 QCMDS = [('stat', 'Моя статистика'), ('minus', 'Чому я в мінусі'), ('offers', 'Топ офери'), ('geo', 'Топ гео'), ('creos', 'Мої креативи'),
          ('now', 'Що зливає зараз'), ('launch', 'Що запустити / вимкнути'), ('be', 'Беззбиткова CPL по гео'),
          ('vs', 'Порівняй з кращим на моїх звʼязках'), ('pwa', 'Топ PWA / прелендингів'), ('scale', 'Скільки ще влити'), ('place', 'Плейсменти'),
-         ('pack', 'Пачка за назвою: /pack EN 51'), ('combo', 'Країна × офер: /combo US golove'), ('accs', 'Мої кабінети'), ('menu', 'Меню')]
+         ('geooff', 'Офери на гео: /geooff DE'), ('meteam', 'Я vs команда по гео: /meteam US'), ('pack', 'Пачка за назвою: /pack EN 51'), ('combo', 'Країна × офер: /combo US golove'), ('accs', 'Мої кабінети'), ('menu', 'Меню')]
 QOUT = []   # (chat, text, with_keyboard)
 # inline menu under the message (no keyboard panel that covers the chat); buttons send callback 'q:<key>'
 KB = json.dumps({'inline_keyboard': [[{'text': t, 'callback_data': 'q:' + QBTN[t]} for t in r] for r in MENU_ROWS]}, ensure_ascii=False)
@@ -1273,7 +1297,7 @@ def parse_q(text, head):
     if t.startswith('/'):
         parts = t[1:].split(None, 1); cmd = parts[0].split('@')[0].lower()
         if cmd in QCMD:
-            if (head or QCMD[cmd] in ('be', 'combo')) and len(parts) > 1: arg = parts[1].strip()
+            if (head or QCMD[cmd] in ('be', 'combo', 'geooff', 'meteam')) and len(parts) > 1: arg = parts[1].strip()
             return QCMD[cmd], arg
     low = t.lower()
     if head:
@@ -1681,6 +1705,86 @@ def q_be(qd, n, arg=None, head=False):
     out.append("\n<i>Інший фільтр: «беззбиткова DE AI», «беззбиткова US класика», «беззбиткова candy», «беззбиткова усі».</i>")
     return out
 
+def _my_geos(EC, n, k=3):
+    g = {}
+    for (b, cc, o), x in EC.items():
+        if b == n and cc != '?': g[cc] = g.get(cc, 0) + x[0]
+    return [c for c, s in sorted(g.items(), key=lambda kv: -kv[1]) if s >= 30][:k]
+
+def q_geooff(qd, n, arg=None, head=False):
+    """🌍 offers on a country: team ranking (by profit) + your numbers on each; last 7 days as in AIO"""
+    buyer, geo, dr, osub = parse_filters(arg or '', head)
+    if head and buyer: n = buyer
+    EC = qd.event_combo(); B10 = qd.be10()
+    geos = [geo] if geo else (_my_geos(EC, n) if n else [])
+    if not geos: return ["🌍 Вкажи країну: напр. <b>/geooff DE</b> або <b>/geooff US</b>."]
+    out = [f"🌍 <b>Офери на гео</b>" + (f" · {esc(n)}" if n else '') + f" · {(TODAY - dt.timedelta(days=6)):%d.%m}–{TODAY:%d.%m}",
+           "<i>як в AIO (7 днів, за часом події); рейтинг команди — за профітом" + ("; по команді лише CPL / approve / беззбиткова" if not head else '') + "</i>"]
+    for g in geos:
+        T, M, B = {}, {}, {}
+        for (b, cc, o), x in EC.items():
+            if not geo_match(cc, g) or o == '?' or (dr and vert_of(o) != dr): continue
+            t = T.setdefault(o, [0] * 4)
+            for i in range(4): t[i] += x[i]
+            if b == n:
+                mm = M.setdefault(o, [0] * 4)
+                for i in range(4): mm[i] += x[i]
+        for (b, cc, o), x in B10.items():
+            if geo_match(cc, g):
+                bb = B.setdefault(o, [0] * 4)
+                for i in range(4): bb[i] += x[i]
+        rows = sorted([(t[3] - t[0], o, t) for o, t in T.items() if t[0] >= 200], key=lambda z: -z[0])[:7]
+        out += ["", f"<b>{esc(g)}</b>"]
+        if not rows: out.append("Мало даних по команді."); continue
+        for pf, o, t in rows:
+            b = B.get(o)
+            team = (f"команда: {money(t[0])} · ROI {pct(roi(t[3], t[0]))} · " if head else "команда: ") + f"CPL ${t[0]/max(t[1],1):.2f}" + (f" · approve {t[2]/t[1]*100:.1f}%" if t[1] and t[2] <= t[1] else '') + (f" · беззбит. ${b[3]/b[1]:.2f}" if b and b[1] >= 30 else '')
+            mine = M.get(o)
+            me = f"\n   ти: {money(mine[0])} · ROI <b>{pct(roi(mine[3], mine[0]))}</b> · CPL ${mine[0]/max(mine[1],1):.2f}" if mine and mine[0] >= 5 else ''
+            out.append(f"{'🏆' if pf >= 0 else '🔴'} <b>{esc(o)}</b>\n   {team}{me}")
+        shown = {o for _, o, _ in rows}
+        rest = sorted([(o, m_) for o, m_ in M.items() if o not in shown and m_[0] >= 50], key=lambda kv: -kv[1][0])[:5]
+        if rest:
+            out.append("<u>твої інші офери тут</u>")
+            for o, m_ in rest:
+                t = T.get(o) or [0] * 4
+                out.append(f"• <b>{esc(o)}</b> — ти: {money(m_[0])} · ROI <b>{pct(roi(m_[3], m_[0]))}</b> · CPL ${m_[0]/max(m_[1],1):.2f}" + (f" · команда CPL ${t[0]/max(t[1],1):.2f}" if t[1] else ''))
+    if not geo: out.append("\n<i>Інша країна: /geooff FR</i>")
+    return out
+
+def q_meteam(qd, n, arg=None, head=False):
+    """🆚 you vs the team on each of your countries: CPL, approve, break-even; team without money"""
+    buyer, geo, dr, osub = parse_filters(arg or '', head)
+    if head and buyer: n = buyer
+    if not n: return ["Вкажи баєра: <b>/meteam імʼя</b>"]
+    EC = qd.event_combo(); B10 = qd.be10()
+    geos = [geo] if geo else _my_geos(EC, n, 5)
+    if not geos: return ["За 7 днів у тебе немає спенду по країнах."]
+    out = [f"🆚 <b>Я vs команда по гео</b> · {esc(n)} · {(TODAY - dt.timedelta(days=6)):%d.%m}–{TODAY:%d.%m}", "<i>як в AIO (7 днів); команда — усі баєри разом, без імен і без їхніх грошей</i>"]
+    for g in geos:
+        me, tm, bb = [0] * 4, [0] * 4, [0] * 4
+        for (b, cc, o), x in EC.items():
+            if not geo_match(cc, g) or (osub and not any(w in o.lower() for w in osub)): continue
+            for i in range(4): tm[i] += x[i]
+            if b == n:
+                for i in range(4): me[i] += x[i]
+        for (b, cc, o), x in B10.items():
+            if geo_match(cc, g):
+                for i in range(4): bb[i] += x[i]
+        if me[0] < 5: continue
+        c_me, c_t = me[0] / max(me[1], 1), tm[0] / max(tm[1], 1)
+        a_me = me[2] / me[1] * 100 if me[1] else 0; a_t = tm[2] / tm[1] * 100 if tm[1] else 0
+        verdict = []
+        if me[1] and tm[1]:
+            verdict.append('реги ' + ('✅ дешевші' if c_me <= c_t else f"❌ дорожчі на {(c_me / c_t - 1) * 100:.0f}%"))
+            verdict.append('approve ' + ('✅ вищий' if a_me >= a_t else '❌ нижчий'))
+        out += ["", f"<b>{esc(g)}</b> — ти: {money(me[0])} · ROI <b>{pct(roi(me[3], me[0]))}</b>",
+                f"   CPL ти ${c_me:.2f} / команда ${c_t:.2f}" + (f" · беззбит. ${bb[3]/bb[1]:.2f}" if bb[1] >= 30 else ''),
+                f"   approve ти {a_me:.1f}% / команда {a_t:.1f}%",
+                "   " + ' · '.join(verdict) if verdict else "   мало даних для порівняння"]
+    out.append("\n👉 Реги дорожчі — креативи/таргет; approve нижчий — якість трафіку, плейсменти, офер чи PWA. Деталі: /combo DE golove")
+    return out
+
 def q_combo(qd, n, arg=None, head=False):
     """country × offer in detail: as in AIO (event time, last 7 days), cohort fact / forecast (clicks D-7…D-1), break-even CPL (D-10…D-4)"""
     buyer, geo, dr, osub = parse_filters(arg or '', head)
@@ -1924,7 +2028,9 @@ def custom_report(n, inp, head):
         until = min(TODAY, dt.date.fromisoformat(inp.get('until') or str(TODAY)))
     except ValueError: return "Дати у форматі YYYY-MM-DD."
     if since > until: since, until = until, since
-    if (until - since).days > 91: return "Максимум 92 дні за раз — розбий період."
+    gb_m = set(inp.get('group_by') or []) <= {'month', 'buyer', 'country', 'direction', 'advertiser', 'offer'}
+    if (until - since).days > (184 if gb_m and 'month' in (inp.get('group_by') or []) else 91):
+        return "Максимум 92 дні за раз (або до 6 місяців з group_by month) — розбий період."
     ev = (inp.get('mode') or 'fact') == 'aio'
     gb0 = [{'pwa': 'landing', 'prelanding': 'landing'}.get(g, g) for g in (inp.get('group_by') or [])]
     try: rows = _cr_rows(since, until, ev, 'landing' in gb0 or bool(inp.get('landing')))
@@ -2207,7 +2313,8 @@ def q_pack(qd, n, q):
 
 QFN = {'stat': q_stat, 'minus': q_minus, 'offers': lambda qd, n: _top(qd, n, 'offer', '🏆 <b>Топ офери</b>'),
        'geo': lambda qd, n: _top(qd, n, 'geo', '🌍 <b>Топ гео</b>'), 'creos': q_creos, 'now': q_now, 'launch': q_launch,
-       'rank': q_rank, 'accs': q_accs, 'vs': q_vs, 'scale': q_scale, 'place': q_place, 'pwa': lambda qd, n: q_pwa(n)}
+       'rank': q_rank, 'accs': q_accs, 'vs': q_vs, 'scale': q_scale, 'place': q_place, 'pwa': lambda qd, n: q_pwa(n),
+       'geooff': lambda qd, n: q_geooff(qd, n), 'meteam': lambda qd, n: q_meteam(qd, n)}
 
 def answer_questions(upd, ads, ads2, accs):
     """answer buyer questions sent since the last run"""
@@ -2288,8 +2395,21 @@ def flush_qa():
 # ---------------- main ----------------
 S = {}
 if __name__ == '__main__':
-    S, MID = get_state()
-    SRV = srv_state(); SERVER = srv_alive(SRV)
+    try: S, MID = get_state()
+    except StateUnreadable as e:            # never start from scratch: that wipes buyer↔chat links and history
+        log('STATE UNREADABLE — run skipped', e)
+        if not DRY:
+            tg('sendMessage', chat_id=CFG['head_chat'], text=f"⚠️ Алертинг: не вдалося прочитати памʼять (Telegram-файл), перевірку {LNOW:%H:%M} пропущено, нічого не скинуто. Наступна спроба — за годину.")
+        print('OK: повідомлень 0 (памʼять не прочиталась — пропуск)'); sys.exit(0)
+    SRV = srv_state()
+    if SRV is None: SRV = {}; SERVER = True; log('srv state unreadable — assume server alive')
+    else: SERVER = srv_alive(SRV)
+    for _n, _ids in (CFG.get('chat_seed') or {}).items():      # git-backed backup of buyer↔chat links
+        _cur = S.setdefault('chats', {}).setdefault(_n, [])
+        if not isinstance(_cur, list): _cur = S['chats'][_n] = [_cur]
+        for _i in _ids:
+            if str(_i) not in {str(x) for x in _cur}: _cur.append(_i)
+    SRV['watchers'] = {**(CFG.get('watcher_seed') or {}), **(SRV.get('watchers') or {})}
     for _n, _ids in (SRV.get('chats') or {}).items():          # chats discovered by the bot server
         _cur = S.setdefault('chats', {}).setdefault(_n, [])
         if not isinstance(_cur, list): _cur = S['chats'][_n] = [_cur]
@@ -2349,10 +2469,11 @@ if __name__ == '__main__':
         except Exception as e:
             import traceback; traceback.print_exc(); log('ERR qa', e)
         if FORCE_DAILY or (S.get('dd') != str(TODAY) and ('--daily' in sys.argv or LNOW.hour >= CFG.get('report_hour', 10))):
-            daily(ads); S['dd'] = str(TODAY)
+            S['dd'] = str(TODAY)          # mark first: a crash must not resend the summary every hour
+            daily(ads)
     except Exception as e:
         import traceback; traceback.print_exc()
-        if once(f"err:{LNOW:%Y%m%d%H}"):
+        if once(f"err:{LNOW:%Y%m%d}{LNOW.hour // 3}"):
             send_head(f"⚠️ Перевірка AIO впала: {esc(str(e))[:300]}")
     S['lr'] = NOW.isoformat(timespec='minutes')
     S['sent'] = {k: v for k, v in S.get('sent', {}).items() if v == str(TODAY)}
@@ -2360,6 +2481,7 @@ if __name__ == '__main__':
         hh, mm = CFG.get('send_at', [9, 30])
         wait = (dt.datetime.now(KYIV).replace(hour=hh, minute=mm, second=0) - dt.datetime.now(KYIV)).total_seconds()
         if 0 < wait < 1200: time.sleep(wait)
+    newb_digest()
     flush()
     flush_qa()
     set_state(S, MID)
