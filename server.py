@@ -21,7 +21,7 @@ MODEL = os.environ.get('LLM_MODEL') or R.CFG.get('llm_model', 'claude-sonnet-5-5
 WEB = os.environ.get('LLM_WEB', '1') != '0'
 LIMIT_BUYER = int(R.CFG.get('llm_daily_limit', 25))
 LIMIT_HEAD = int(R.CFG.get('llm_daily_limit_head', 100))
-TTL = 20 * 60                       # AIO data cache, seconds
+TTL = 10 * 60                       # AIO data cache, seconds (refreshed in the background)
 HEADC = str(R.CFG['head_chat'])
 client = anthropic.Anthropic()
 
@@ -86,10 +86,10 @@ class Cache:
                 for i in (ids if isinstance(ids, list) else [ids]):
                     if str(i) not in {str(x) for x in cur}: cur.append(i); DIRTY[0] = True
         R.S.clear(); R.S.update(st)
-        ads = R.fbtable('Facebook\\Ads', str(R.TODAY), str(R.TODAY), 10, list(R.MET.values()))
+        ads = R.fbtable('Facebook\\Ads', str(R.TODAY), str(R.TODAY), 1, list(R.MET.values()), max_pages=30)
         accs = R.fbtable('Facebook\\AdAccounts', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 1, [])
         R.learn_owners(ads); R.learn_owners(accs)
-        ads2 = R.fbtable('Facebook\\Ads', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 20, list(R.MET.values()), max_pages=7)
+        ads2 = R.fbtable('Facebook\\Ads', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 3, list(R.MET.values()), max_pages=25)
         qd = R.QD(ads, ads2, accs)
         qd.cohort(); qd.event(); qd.be10(); qd.event_combo()
         qd.at = R.LNOW
@@ -236,7 +236,7 @@ SYSTEM = f"""Ти — AI-копія Андрія (Andrii Shushkovskyi), Head of 
 - У КОЖНІЙ відповіді з цифрами пиши період, за який вони (напр. «за 07–13.12» або «сьогодні станом на 14:20»), і чи це факт без дольотів, чи з дольотами.
 - Запит за кілька місяців: custom_report з group_by ["month"] (до ~6 місяців за раз, один виклик), а не багато дрібних. Відповідь «що заливати» будуй з тих самих даних: топ гео × офер за профітом і що варто тестувати.
 - PWA / «пва» / преленд = прелендинг (у AIO це Landing 1: «PWA NSFW +18 | ENG», «PWA Candy AI Game | FR» тощо). Для «яка PWA/преленд краща», «топ пва», «як конвертить PWA X» — custom_report з group_by ["landing"] (можна разом з country чи offer). Ніколи не трактуй «пва» як PVA-акаунти.
-- Коли баєр питає про просадку (конверт, approve, CPL, EPC, ROI) — порівняй з командою: custom_report з compare_team=true за той самий період і розріз. Скажи прямо: «просіла тільки в тебе» (тоді шукати у своїх зв'язках/креативах/пачках) або «просіла в усій команді» (тоді схоже на загальну причину: рекл, офер, оновлення у Facebook, трекер). Імен інших баєрів не називай.
+- Коли баєр питає про просадку (конверт, approve, CPL, EPC, ROI) — порівняй з командою: custom_report з compare_team=true за той самий період і розріз (команда там уже БЕЗ самого баєра — інакше великий баєр порівнював би себе з собою). Скажи прямо: «просіла тільки в тебе» (тоді шукати у своїх зв'язках/креативах/пачках) або «просіла в усій команді» (тоді схоже на загальну причину: рекл, офер, оновлення у Facebook, трекер). Імен інших баєрів не називай.
 - Якщо питання розмите (не ясно гео, офер чи напрямок) — дай коротку загальну картину і в кінці постав 1 уточнююче питання з варіантами: по якому гео / оферу / напрямку (AI-дейтинг, класичний…) копнути глибше.
 - Якщо жоден спеціальний інструмент не підходить (інший період, порівняння тижнів/місяців, динаміка по днях, розріз по кампаніях, кілька баєрів, нестандартний фільтр) — бери custom_report: він покриває будь-який зріз трекера. Не відмовляй і не кажи «такого інструменту немає» — збери відповідь з custom_report і бази Андрія.\n- Великий запит роби за 1–3 виклики інструментів, потім відповідай; не збирай дані по кожному оферу/гео окремо.\n- Payout/ставки показувати можна.
 - Формат відповіді — Telegram HTML: лише теги <b>, <i>, <u>, <code>; без Markdown (**, ##), без таблиць і заголовків. Символи < > & у тексті пиши як &lt; &gt; &amp;. Довжина — як у скілі (чат, коротко; до ~1500 символів, технічне — до ~2500).
@@ -623,6 +623,46 @@ def main():
             except Exception: traceback.print_exc()
             time.sleep(3000)
     threading.Thread(target=pwa_loop, daemon=True).start()
+    def route_buyer(n, text):
+        """same routing as the hourly run: buyer's chats, coach/team lead copy (👁), newbie copy to heads (👶)"""
+        chats = {str(c) for c in (SS.get('chats') or {}).get(n, [])} | {str(c) for c in R.buyer_chats(n)}
+        for c in chats: send(c, text)
+        for u, w in (R.CFG.get('watchers') or {}).items():
+            if w.get('role') != 'mentor' or n not in (w.get('buyers') or []) or n == w.get('self'): continue
+            mc = [str((SS.get('watchers') or {}).get(u))] if (SS.get('watchers') or {}).get(u) else [str(c) for c in (SS.get('chats') or {}).get(w.get('self'), [])]
+            for c in mc:
+                if c not in chats: send(c, f"👁 <i>{R.esc(n)}</i>\n" + text)
+        if n.lower() in R.NEWB:
+            for h in R.HEADS:
+                if str(h) not in chats: send(h, f"👶 <i>новачок {R.esc(n)}</i>\n" + text)
+    def bans_loop():                                  # bans every 10 minutes instead of once an hour
+        time.sleep(120)
+        while True:
+            try:
+                R.refresh_time()
+                accs = R.fbtable('Facebook\\AdAccounts', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 1, [], max_pages=25)
+                if accs:
+                    lr = R.S.get('lr')
+                    since = R.NOW.astimezone(R.KYIV) - dt.timedelta(hours=3)
+                    if lr: since = max(since, R.kyiv(lr) - dt.timedelta(minutes=5))
+                    ads2 = CACHE.qd.ads2 if CACHE.qd is not None else ()
+                    with SS_LOCK: sent = set(map(str, SS.get('bans_sent') or []))
+                    msgs, _ = R.ban_messages(accs, ads2, since, sent)
+                    for n, (txt, ids) in msgs.items():
+                        if n not in R.BUY: continue
+                        route_buyer(n, txt)
+                        with SS_LOCK:
+                            SS['bans_sent'] = (SS.get('bans_sent') or []) + ids; SS['bans_sent'] = SS['bans_sent'][-3000:]; DIRTY[0] = 'now'
+                        log('fast bans', n, len(ids))
+            except Exception: traceback.print_exc()
+            time.sleep(600)
+    threading.Thread(target=bans_loop, daemon=True).start()
+    def cache_loop():                                 # keep data fresh even when nobody asks (answers never wait for a stale cache)
+        while True:
+            time.sleep(240)
+            try: CACHE.get()
+            except Exception: traceback.print_exc()
+    threading.Thread(target=cache_loop, daemon=True).start()
     off = None
     log('polling, model', MODEL, 'web', WEB)
     while True:
