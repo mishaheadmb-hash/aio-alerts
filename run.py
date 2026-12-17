@@ -269,10 +269,12 @@ def creo_digest():
     out = [f"🎨 <b>Креативи: зведення за {'ранок' if slot == 13 else 'день'}</b> · {len(q)} сигналів\n"]
     for kd, lst in sorted(kinds.items(), key=lambda kv: -len(kv[1])):
         out.append(f"<b>{esc(kd)}</b> — {len(lst)}")
-        for e in lst[:8]:
-            lines = [re.sub(r'<[^>]+>', '', l).strip() for l in e['x'].split('\n')[1:3] if l.strip()]
-            out.append(f"• {esc(e['n'])} {e['t']}: " + esc(' · '.join(lines))[:220])
-        if len(lst) > 8: out.append(f"  …ще {len(lst) - 8}")
+        det = []
+        for e in lst[:12]:
+            lines = [re.sub(r'<[^>]+>', '', l).strip() for l in e['x'].split('\n')[1:4] if l.strip()]
+            det.append(f"• <b>{esc(e['n'])}</b> <i>{e['t']}</i>: " + esc(' · '.join(lines))[:220])
+        if len(lst) > 12: det.append(f"…ще {len(lst) - 12}")
+        out.append("<blockquote expandable>" + '\n'.join(det) + "</blockquote>")
         out.append('')
     txt = '\n'.join(out); chunks = []
     while txt:
@@ -314,6 +316,22 @@ def send_to_buyer(name, text):
         S['und_prev'] = {k: v for k, v in und.items() if k != 'd'}; und.clear(); und['d'] = str(TODAY)
     und[name] = und.get(name, 0) + 1
 
+def datetime_now_hour(): return dt.datetime.now(KYIV).hour
+
+def split_html(text, lim=3900):
+    """split a Telegram HTML message on line breaks without cutting a <blockquote> in two"""
+    parts, cur, open_tag = [], '', None
+    for line in text.split('\n'):
+        if len(cur) + len(line) > lim and cur:
+            if open_tag: cur += '</blockquote>'
+            parts.append(cur); cur = open_tag or ''
+            if open_tag: cur += ''
+        cur += ('\n' if cur and not cur.endswith('>') else ('\n' if cur and not (open_tag and cur == open_tag) else '')) + line
+        m_ = re.findall(r'<blockquote[^>]*>|</blockquote>', line)
+        for t in m_: open_tag = None if t == '</blockquote>' else t
+    if cur: parts.append(cur)
+    return parts or ['']
+
 NEWQ = []
 def newb_digest():
     if not NEWQ: return
@@ -321,8 +339,8 @@ def newb_digest():
     for n, ok, t in NEWQ: by.setdefault((n, ok), []).append(t)
     parts = [f"👶 <b>Новачки · алерти за перевірку {LNOW:%H:%M}</b> ({len(NEWQ)})"]
     for (n, ok), ts in by.items():
-        parts.append(f"\n━━ <b>{esc(n)}</b>" + ('' if ok else ' <i>(ще не натиснув Start)</i>'))
-        parts += ts
+        parts.append(f"\n<b>{esc(n)}</b> · {len(ts)}" + ('' if ok else ' <i>(ще не натиснув Start)</i>'))
+        parts.append("<blockquote expandable>" + '\n\n'.join(t.replace('<blockquote expandable>', '').replace('<blockquote>', '').replace('</blockquote>', '') for t in ts) + "</blockquote>")
     txt = '\n'.join(parts)
     for h in HEADS: OUT.append((h, txt))
     NEWQ.clear()
@@ -358,11 +376,7 @@ def flush():
     cut = str(TODAY - dt.timedelta(days=14)); S['stats'] = {d: v for d, v in S['stats'].items() if d >= cut}
     for chat, text in OUT:
         if DRY: log('---- TO', chat, '\n' + text); continue
-        parts, cur = [], ''
-        for line in text.split('\n'):
-            if len(cur) + len(line) > 3900: parts.append(cur); cur = ''
-            cur += ('\n' if cur else '') + line
-        parts.append(cur)
+        parts = split_html(text)
         for p in parts:
             rm = S.setdefault('kbrm', [])
             mk = None
@@ -507,8 +521,8 @@ def hourly_packs(ads, ads2=()):
             reg_roi = (d['r'] * be_cpl - d['ms']) / d['ms'] * 100 if be_cpl else None
             worst = max(d['ads'].items(), key=lambda kv: kv[1][0] - kv[1][3])
             ad_line = f"\n🎨 Найбільше зливає: креатив <b>№{esc(worst[0])}</b> — {money(worst[1][0])} · {worst[1][2]} пок." if len(d['ads']) > 1 else ''
-            head = f"📦 Пачка <b>{esc(k)}</b>\n📍 {esc(d['camp'][:60])}\n💸 сьогодні {money(d['ms'])} · {d['r']} рег · <b>CPL ${cpl:.2f}</b>" + (f" (беззбиткова{' ' + gg if gg else ''} ${be_cpl:.2f})" if be_cpl else '') + \
-                   f"\n🛒 {d['p']} пок. при очікуваних ~{exp_p:.0f} (approve {d['p']/d['r']*100:.1f}% проти {appr_oth*100:.1f}% у твоїх інших пачках сьогодні)"
+            head = f"<i>станом на {LNOW:%H:%M}</i>\n\n📦 <code>{esc(k)}</code>\n<i>{esc(d['camp'][:60])}</i>\n\nСпенд <b>{money(d['ms'])}</b> · {d['r']} рег · CPL <b>${cpl:.2f}</b>" + (f"\n<i>беззбиткова{' ' + gg if gg else ''} ${be_cpl:.2f}</i>" if be_cpl else '') + \
+                   f"\nПокупок <b>{d['p']}</b> при очікуваних ~{exp_p:.0f} <i>(approve {d['p']/d['r']*100:.1f}% проти {appr_oth*100:.1f}% у твоїх інших пачках)</i>"
             if be_cpl and cpl <= TH['be_lo'] * be_cpl and pv >= TH['pois']:
                 if once(f"hold:{n}:{k}"):
                     alog('hold', n, k, ms=d['ms'], r=d['r'], p=d['p'], rev=d['rev'], cpl=cpl, be=be_cpl)
@@ -521,7 +535,7 @@ def hourly_packs(ads, ads2=()):
                     S.setdefault('drains', {})[f"{n}|{k}"] = {'t': NOW.isoformat(timespec='minutes'), 'ms': round(d['ms']), 'd': str(TODAY)}
                     S.setdefault('react', []).append({'n': n, 'k': k[:60], 'd': str(TODAY), 't': NOW.isoformat(timespec='minutes'), 'ms': round(d['ms']),
                                                       'acc': d.get('acc'), 'sid': d.get('sid'), 'cid': d.get('cid')})
-                    send_to_buyer(n, f"⚡ <b>Пачка зливає зараз — {why}</b> · {esc(n)}\n{head}\n📊 ROI зараз <b>{pct(r_now)}</b>" + (f" · за регами {pct(reg_roi)}" if reg_roi is not None else '') + ad_line + "\n👉 Перевір / ріж")
+                    send_to_buyer(n, f"⚡ <b>Пачка зливає зараз — {why}</b> · {esc(n)}\n{head}\n📊 ROI зараз <b>{pct(r_now)}</b>" + (f" · за регами {pct(reg_roi)}" if reg_roi is not None else '') + ad_line + "\n\n👉 <b>Перевір / ріж</b>")
 
 def hourly_stopped(ads):
     """profitable FB campaigns (last 3 days) with $0 today — once a day after 13:00"""
@@ -584,11 +598,13 @@ def ban_messages(accs, ads2, since, skip=(), track_unsettled=False):
         for x in lst: profs[x[4]] = profs.get(x[4], 0) + 1
         mass = [p for p, c in profs.items() if c >= TH['mass_ban']]
         def bl(t, nm, rs, sp, p, cm, _id=None):
-            s_ = f"• {esc(str(nm))} (профіль «{esc(p)}») · {t:%H:%M} · {esc(rs) if rs and rs != 'None' else 'причина не вказана'} · всього витрачено {money(sp)}"
-            if cm: s_ += "\n   РК: " + ', '.join(esc(c[:80]) for c in cm[:3]) + (f" +{len(cm) - 3}" if len(cm) > 3 else '')
+            s_ = f"• <code>{esc(str(nm))}</code> · «{esc(p)}» · {t:%H:%M} · {esc(rs) if rs and rs != 'None' else 'причина не вказана'} · всього <b>{money(sp)}</b>"
+            if cm: s_ += "\n   РК: " + ', '.join(f"<code>{esc(c[:80])}</code>" for c in cm[:3]) + (f" +{len(cm) - 3}" if len(cm) > 3 else '')
             return s_
-        txt = f"🚫 <b>Бани: {len(lst)}</b> · {esc(n)}\n" + '\n'.join(bl(*x) for x in lst[:15])
+        txt = f"🚫 <b>Бани: {len(lst)}</b> · {esc(n)} · <i>{lst[-1][0]:%H:%M}</i>"
         if mass: txt += '\n🔴 <b>Масовий бан профілю: ' + ', '.join(f"«{esc(p)}» ({profs[p]})" for p in mass) + '</b> — схоже на проблему профілю'
+        txt += f"\nВсього витрачено на цих кабінетах: <b>{money(sum(x[3] for x in lst))}</b>"
+        txt += "\n<blockquote expandable><b>Деталі</b>\n" + '\n'.join(bl(*x) for x in lst[:15]) + "</blockquote>"
         msgs[n] = (txt, [x[6] for x in lst])
     return msgs, pay
 
@@ -652,16 +668,18 @@ def daily(ads_today):
         if not ms: return None
         pr = e.get(lab, [0, 0])[1] - ms
         mark = '🟢' if pr > 0 else '🔴'
-        return f"{mark} {money(ms)} · ROI {pct(roi(c.get(lab, [0] * 5)[1], ms))} / з дольотами <b>{pct(roi(e.get(lab, [0, 0])[1], ms))}</b>"
+        return f"{mark} <b>{money(ms)}</b> · ROI {pct(roi(c.get(lab, [0] * 5)[1], ms))} / <b>{pct(roi(e.get(lab, [0, 0])[1], ms))}</b>"
     def report(names, title):
         U = [u for u in set(co) | set(ev) if OW.get(u, u) in names]
         te = {lab: [sum(ev.get(u, {}).get(lab, [0, 0])[i] for u in U) for i in range(2)] for lab in 'tym'}
         tc = {lab: [sum(co.get(u, {}).get(lab, [0] * 5)[i] for u in U) for i in range(5)] for lab in 'tym'}
-        L = [f"📋 <b>{title}</b> · {LNOW:%d.%m %H:%M}", "<i>ROI: факт / з дольотами (як в AIO)</i>", "", "👥 <b>Команда</b>"]
+        L = [f"📋 <b>{title}</b> · <i>{LNOW:%d.%m %H:%M}</i>", "<i>ROI: факт / з дольотами (як в AIO)</i>", "", "👥 <b>Команда</b>"]
+        tl = []
         for lab, nm in [('t', 'сьогодні'), ('y', f'учора {y:%d.%m}'), ('m', f'{MN} (з {m0:%d.%m})')]:
             s_ = fl(lab, tc, te)
-            if s_: L.append(f"{nm}: {s_}")
-        L.append(f"🗂 кабінетів у роботі: учора {sum(v for k, v in acc_y.items() if k in names)} · сьогодні {sum(v for k, v in acc_t.items() if k in names)}")
+            if s_: tl.append(f"{nm}: {s_}")
+        tl.append(f"<i>🗂 кабінетів у роботі: учора {sum(v for k, v in acc_y.items() if k in names)} · сьогодні {sum(v for k, v in acc_t.items() if k in names)}</i>")
+        L.append("<blockquote>" + '\n'.join(tl) + "</blockquote>")
         rows = []
         for u in U:
             n = OW.get(u, u); c = co.get(u, {}); e = ev.get(u, {})
@@ -676,11 +694,9 @@ def daily(ads_today):
             nb = (S.get('bans24') or {}).get(n)
             if nb: extra.append(f"🚫 {nb}")
             if n in BUY and not buyer_chats(n): extra.append("⚪️ без бота")
-            L.append("")
             L.append(tag + (' · ' + ' · '.join(extra) if extra else ''))
             sy, sm = fl('y', c, e), fl('m', c, e)
-            L.append(f"учора: {sy or 'витрат немає'}")
-            if sm: L.append(f"{MN}: {sm}")
+            L.append("<blockquote>" + f"учора: {sy or 'витрат немає'}" + (f"\n{MN}: {sm}" if sm else '') + "</blockquote>")
         return L
     lines = report(set(OW.values()), 'Зведення')
     uuid_by_name = {v: k for k, v in OW.items()}
@@ -981,8 +997,8 @@ def hourly_rejects(ads):
     S['rej_seeded'] = True
     S['rej'] = {k: v for k, v in seen.items() if (TODAY - dt.date.fromisoformat(v)).days <= 7}
     for n, lst in byb.items():
-        lines = [f"• {esc(((x.get('facebook_adset') or {}).get('name') or '?')[:40])} · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i> · сьогодні {money(x.get('spend'))} · {mv(x,'p')} пок." for x in sorted(lst, key=lambda x: -(x.get('spend') or 0))[:12]]
-        send_to_buyer(n, f"🚷 <b>Оголошення з витратами потрапили в реджект / With Issues: {len(lst)}</b> · {esc(n)}\n" + '\n'.join(lines) + "\n👉 Якщо це топові пачки — перезалий або подай апеляцію, поки не впали обсяги")
+        lines = [f"• <code>{esc(((x.get('facebook_adset') or {}).get('name') or '?')[:40])}</code> · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i> · сьогодні {money(x.get('spend'))} · {mv(x,'p')} пок." for x in sorted(lst, key=lambda x: -(x.get('spend') or 0))[:12]]
+        send_to_buyer(n, f"🚷 <b>Реджект / With Issues: {len(lst)}</b> · {esc(n)}\n👉 <b>Якщо це топові пачки — перезалий або подай апеляцію</b>, поки не впали обсяги\n<blockquote expandable><b>Оголошення</b>\n" + '\n'.join(lines) + "</blockquote>")
     # designers: rejects of creatives signed with their code
     byd = {}
     for n, lst in byb.items():
@@ -991,7 +1007,7 @@ def hourly_rejects(ads):
             if t and t['maker'] in DES_W: byd.setdefault(t['maker'], []).append((n, x, t))
     for code, lst in byd.items():
         lines = [f"• {esc(t['code'])} · баєр {esc(n)} · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i>\n   <i>{esc(CT.label(dict(t, maker=None)))}</i>" for n, x, t in lst[:12]]
-        OUT.append((DES_W[code], f"🚷 <b>Твої креативи потрапили в реджект: {len(lst)}</b>\n" + '\n'.join(lines) + "\n👉 Подивись, що могло не пройти політику Meta (текст, оголеність, «до/після», обіцянки), і підготуй чисту версію. Підказку можна спитати тут у AI-Андрія."))
+        OUT.append((DES_W[code], f"🚷 <b>Твої креативи потрапили в реджект: {len(lst)}</b>\n<blockquote expandable>" + '\n'.join(lines) + "</blockquote>\n👉 Подивись, що могло не пройти політику Meta (текст, оголеність, «до/після», обіцянки), і підготуй чисту версію. Підказку можна спитати тут у AI-Андрія."))
 
 def activities(acc_uuids, since, until=None):
     """Meta change history of ad accounts (AIO 'Show activity'): status, budget, targeting, creatives, billing; newest first"""
@@ -1450,9 +1466,9 @@ def q_stat(qd, n):
         if not ms: out.append(f"⚪️ <b>{lab}</b>\nВитрат немає"); continue
         pr = c[3] - ms
         mark = '🟡' if abs(pr) < max(5, 0.01 * ms) else '🟢' if pr > 0 else '🔴'
-        out.append(f"{mark} <b>{lab}</b>\nСпенд: <b>{money(ms)}</b>\nROI: {pct(roi(c[4], ms))}\nЗ дольотами: {pct(roi(e[1], ms))}\n"
-                   + (f"\nCPL ${ms/c[1]:.2f} · апрув {c[2]/c[1]*100:.1f}%\n" if c[1] else '\n')
-                   + f"\nПрогноз: профіт <b>{'+' if pr >= 0 else '−'}{money(abs(pr))}</b> · ROI <b>{pct(roi(c[3], ms))}</b>")
+        out.append(f"{mark} <b>{lab}</b>\n<blockquote>Спенд: <b>{money(ms)}</b>\nROI: {pct(roi(c[4], ms))}\nЗ дольотами: <b>{pct(roi(e[1], ms))}</b>"
+                   + (f"\n<i>CPL ${ms/c[1]:.2f} · апрув {c[2]/c[1]*100:.1f}%</i>" if c[1] else '')
+                   + f"\nПрогноз: профіт <b>{'+' if pr >= 0 else '−'}{money(abs(pr))}</b> · ROI <b>{pct(roi(c[3], ms))}</b></blockquote>")
     V = {}
     for (b, g, o), x in A.items():
         if b not in who or o == '?': continue
@@ -2436,11 +2452,7 @@ def answer_questions(upd, ads, ads2, accs):
 def flush_qa():
     for chat, text, kb in QOUT:
         if DRY: log('---- QA TO', chat, '\n' + text); continue
-        parts, cur = [], ''
-        for line in text.split('\n'):
-            if len(cur) + len(line) > 3900: parts.append(cur); cur = ''
-            cur += ('\n' if cur else '') + line
-        parts.append(cur)
+        parts = split_html(text)
         for i, p in enumerate(parts):
             mk = (kb if isinstance(kb, str) else (KB if 'Питай бота' in text[:80] else KB_SMALL)) if kb and i == len(parts) - 1 else None
             rm = S.setdefault('kbrm', [])

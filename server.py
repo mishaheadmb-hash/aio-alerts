@@ -86,10 +86,10 @@ class Cache:
                 for i in (ids if isinstance(ids, list) else [ids]):
                     if str(i) not in {str(x) for x in cur}: cur.append(i); DIRTY[0] = True
         R.S.clear(); R.S.update(st)
-        ads = R.fbtable('Facebook\\Ads', str(R.TODAY), str(R.TODAY), 1, list(R.MET.values()), max_pages=30)
+        ads = R.fbtable('Facebook\\Ads', str(R.TODAY), str(R.TODAY), 2, list(R.MET.values()), max_pages=20)
         accs = R.fbtable('Facebook\\AdAccounts', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 1, [])
         R.learn_owners(ads); R.learn_owners(accs)
-        ads2 = R.fbtable('Facebook\\Ads', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 3, list(R.MET.values()), max_pages=25)
+        ads2 = R.fbtable('Facebook\\Ads', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 8, list(R.MET.values()), max_pages=12)
         qd = R.QD(ads, ads2, accs)
         qd.cohort(); qd.event(); qd.be10(); qd.event_combo()
         qd.at = R.LNOW
@@ -113,11 +113,7 @@ CACHE = Cache()
 
 # ---------------- Telegram helpers ----------------
 def send(chat, text, kb=None):
-    parts, cur = [], ''
-    for line in text.split('\n'):
-        if len(cur) + len(line) > 3900: parts.append(cur); cur = ''
-        cur += ('\n' if cur else '') + line
-    parts.append(cur)
+    parts = R.split_html(text)
     rm = SS.setdefault('kbrm', [])
     for i, p in enumerate(parts):
         mk = kb if i == len(parts) - 1 else None
@@ -659,7 +655,8 @@ def main():
     threading.Thread(target=bans_loop, daemon=True).start()
     def cache_loop():                                 # keep data fresh even when nobody asks (answers never wait for a stale cache)
         while True:
-            time.sleep(240)
+            time.sleep(300)
+            if not 8 <= R.datetime_now_hour() < 24: continue      # AIO allows 3 parallel requests per account: don't load it at night
             try: CACHE.get()
             except Exception: traceback.print_exc()
     threading.Thread(target=cache_loop, daemon=True).start()
