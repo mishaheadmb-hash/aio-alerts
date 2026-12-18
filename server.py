@@ -623,7 +623,7 @@ def main():
                 R.refresh_time(); R._cr_rows(R.TODAY - R.dt.timedelta(days=7), R.TODAY - R.dt.timedelta(days=1), False, True); log('pwa cache warm')
             except Exception: traceback.print_exc()
             time.sleep(3000)
-    threading.Thread(target=pwa_loop, daemon=True).start()
+    # pwa_loop is off: the 7-day prelanding slice is tens of MB of JSON — keeping it warm likely ran the server out of memory (outages 17–18.12). 🧩 PWA is computed on request.
     def route_buyer(n, text):
         """same routing as the hourly run: buyer's chats, coach/team lead copy (👁), newbie copy to heads (👶)"""
         chats = {str(c) for c in (SS.get('chats') or {}).get(n, [])} | {str(c) for c in R.buyer_chats(n)}
