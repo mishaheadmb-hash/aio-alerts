@@ -2524,7 +2524,7 @@ if __name__ == '__main__':
         DATA_OK = not (exp_now >= 500 and team_now < 0.15 * exp_now)
         if not DATA_OK:
             log('DATA BAD: team spend today', team_now, 'expected', exp_now)
-            if once(f"databad:{LNOW:%Y%m%d}{LNOW.hour // 6}"):
+            if LNOW.hour >= 8 and once(f"databad:{LNOW:%Y%m%d}{LNOW.hour // 6}"):     # at night spend is far below a linear pace: protect silently, don't wake the head
                 send_head(f"⚠️ AIO віддав неповні дані по Meta-вкладці (спенд команди {money(team_now)} станом на {LNOW:%H:%M}, очікувалось ~{money(exp_now)}). Алерти «не крутить / зупинилась» за цю перевірку пропущені, щоб не було хибних.")
         SKIP_BAD = {'hourly_stopped', 'hourly_nospend', 'hourly_react', 'hourly_drain_reminders', 'evening_summary'}
         for fn, args in [(hourly_packs, (ads, ads2)), (hourly_drain_reminders, (ads,)), (hourly_react, (ads,)), (hourly_stopped, (ads,)), (hourly_nospend, (ads,)), (stale_check, (ads,)),
