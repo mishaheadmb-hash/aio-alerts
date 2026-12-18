@@ -606,14 +606,19 @@ def main():
         for h in R.HEADS: send(h, f"✅ <b>{R.esc(n)}</b> підключився до бота (@{R.esc(u)}, «{R.esc(full)}»)")
     try: CACHE.get()
     except Exception: traceback.print_exc()
+    def hourly_busy():                                # the hourly check (:08, ~20-30 min) needs AIO's 3 parallel slots: heavy background refreshes wait
+        m = dt.datetime.now(R.KYIV).minute
+        return 5 <= m < 45
     def des_loop():
         while True:
+            while hourly_busy(): time.sleep(60)
             try: R.refresh_time(); R.des_fetch(7); log('designer data refreshed', len(R._DES[7][1]))
             except Exception: traceback.print_exc()
             time.sleep(1800)
     if any(v.get('role') == 'designer' for v in WATCH.values()): threading.Thread(target=des_loop, daemon=True).start()
     def pwa_loop():                                   # keep the 7-day prelanding slice warm so 🧩 PWA answers fast
         while True:
+            while hourly_busy(): time.sleep(60)
             try:
                 R.refresh_time(); R._cr_rows(R.TODAY - R.dt.timedelta(days=7), R.TODAY - R.dt.timedelta(days=1), False, True); log('pwa cache warm')
             except Exception: traceback.print_exc()
@@ -657,6 +662,7 @@ def main():
         while True:
             time.sleep(300)
             if not 8 <= R.datetime_now_hour() < 24: continue      # AIO allows 3 parallel requests per account: don't load it at night
+            if hourly_busy(): continue                            # and don't compete with the hourly check
             try: CACHE.get()
             except Exception: traceback.print_exc()
     threading.Thread(target=cache_loop, daemon=True).start()
