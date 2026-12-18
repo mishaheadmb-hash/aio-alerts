@@ -45,7 +45,8 @@ MET = {'ms': '7778dae7-796e-4f0a-bba4-2af86cd72eba', 'rev': '2c813b55-36be-4117-
        'lp': '8606f176-75c4-46bb-ba0d-5c23ae3f413c'}
 ADV = CFG.get('adv_map', {})
 LOG = []
-def log(*a): LOG.append(' '.join(str(x) for x in a)); print(*a, flush=True)
+T0 = time.time()
+def log(*a): LOG.append(' '.join(str(x) for x in a)); print(f'[{time.time() - T0:5.0f}s]', *a, flush=True)
 
 # ---------------- HTTP ----------------
 def http(url, data=None, timeout=150, headers=None):
@@ -56,7 +57,9 @@ def http(url, data=None, timeout=150, headers=None):
 
 def aio(path, body):
     url = f"https://app.aio.tech/api/v1/{path}?token={CFG['aio_token']}"
-    for i in range(7):
+    busy = 0
+    for i in range(7 + 20):
+        if i - busy >= 7: break
         try:
             raw = http(url, json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'Accept': 'application/json'})
             d = json.loads(raw)
@@ -66,8 +69,10 @@ def aio(path, body):
         except Exception as e:
             d = {'error': str(e)}
         s = json.dumps(d)[:300]
+        if 'Too many concurrent' in s and busy < 20:                 # AIO's 3-slot limit: a slot frees in seconds, don't sit out 20–50 s
+            busy += 1; time.sleep(3 + busy); continue
         if 'Heavy' in s or 'Too many concurrent' in s or ('error' in d and 'Wrong query' not in s):
-            time.sleep(20 + 5 * i); continue
+            time.sleep(20 + 5 * (i - busy)); continue
         return d
     return d
 
@@ -110,7 +115,8 @@ def fbtable(tb, since, until, min_spend, metrics, max_pages=40, ev=False, search
              'hide_empty_metrics': True, 'show_empty_fields': False, 'hide_bots': True, 'unwrap_tree': False, 'hide_trash': True,
              'event_time_attribution': ev, 'back_fix_attribution': False, 'metric_filters': [], 'metric_definition': FBMD[tb],
              'metric_definitions': [], 'meta_spend_attribution_engine_level': 'campaign', 'metrics': metrics}}}
-        d = aio('tables/data', b)
+        _t = time.time(); d = aio('tables/data', b)
+        if time.time() - _t > 30: log('slow page', tb, page, f'{time.time() - _t:.0f}s')
         if tb not in d: log('fbtable error', tb, json.dumps(d)[:200]); FB_ERR[0] += 1; break
         r = d[tb]['response']; rows += r['rows']
         if not r.get('next') or not r['rows'] or min((x.get('spend') or 0) for x in r['rows']) < min_spend: break
@@ -2514,7 +2520,7 @@ if __name__ == '__main__':
         S['bans24'] = b24
         if first:
             send_head(f"🟢 <b>Алертинг AIO запущено</b>: баєри {', '.join(BUY)}, перевірка щогодини, зведення о 9:30.\nБани за останню добу: " + ', '.join(f"{k} — {v}" for k, v in b24.items()) + "\nАлерти по баєрах йдуть сюди, доки вони не натиснуть Start у боті.")
-        ads2 = fbtable('Facebook\\Ads', str(TODAY - dt.timedelta(days=1)), str(TODAY), 3, list(MET.values()), max_pages=25)
+        ads2 = fbtable('Facebook\\Ads', str(TODAY - dt.timedelta(days=1)), str(TODAY), 10, list(MET.values()), max_pages=18)     # ≥$10 over 2 days: every 2-day verdict needs far more; saves ~10 slow pages an hour
         if not first: hourly_bans(accs, list(ads2) + list(ads))
         try: load_mix()
         except Exception as e: log('mix err', e)
@@ -2531,9 +2537,11 @@ if __name__ == '__main__':
                          (hourly_click_novisit, (ads,)), (hourly_rejects, (ads,)), (hourly_launch_verdict, (ads2,)), (hourly_cpm_spike, (ads, ads2)),
                          (hourly_balance, (accs,)), (hourly_offer_stopped, ()), (hourly_day_pace, ()), (creo_digest, ()), (weekly_tips, ()), (evening_summary, (ads,)), (team_drop, ())]:
             if not DATA_OK and fn.__name__ in SKIP_BAD: continue
+            _t = time.time()
             try: fn(*args)
             except Exception as e:
                 import traceback; traceback.print_exc(); log('ERR', fn.__name__, e)
+            log('step', fn.__name__, f'{time.time() - _t:.0f}s')
         try:
             if not SERVER: answer_questions(UPD, ads, ads2, accs)
         except Exception as e:
