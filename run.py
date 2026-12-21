@@ -620,9 +620,14 @@ def hourly_nospend(ads):
     for x in ads:
         n = (x.get('owner') or {}).get('name'); today[n] = today.get(n, 0) + (x.get('spend') or 0)
     frac = LNOW.hour / 24
-    for n, avg in S['avg7'].items():
-        if n in BUY and avg >= 300 and today.get(n, 0) < 0.1 * avg * frac and once(f"nospend:{n}"):
-            send_head(f"💤 {'👶 ' if n.lower() in NEWB else ''}<b>{esc(n)}</b> сьогодні майже не крутить: {money(today.get(n, 0))} станом на {LNOW:%H:%M} (звичайно ~{money(avg)}/день). Бан, оплата чи вихідний?")
+    act = [n for n, avg in S['avg7'].items() if n in BUY and avg >= 300]
+    hit = [(n, S['avg7'][n]) for n in act if today.get(n, 0) < 0.1 * S['avg7'][n] * frac and once(f"nospend:{n}")]
+    if not hit: return
+    hit.sort(key=lambda x: -x[1])                    # one message for everyone instead of a push per buyer
+    lines = '\n'.join(f"• {'👶 ' if n.lower() in NEWB else ''}<b>{esc(n)}</b> — {money(today.get(n, 0))} (звичайно ~{money(avg)}/день)" for n, avg in hit)
+    warn = (f"\n\n⚠️ Це {len(hit)} з {len(act)} баєрів одночасно — схоже, AIO віддав неповні дані (синхронізація з Meta). Перевір в AIO, перш ніж писати баєрам."
+            if len(hit) >= 5 and len(hit) >= 0.3 * len(act) else '')
+    send_head(f"💤 <b>Майже не крутять сьогодні</b> ({len(hit)}), станом на {LNOW:%H:%M}\n<blockquote>{lines}</blockquote>\nБан, оплата чи вихідний?{warn}")
 
 def stale_check(ads):
     ts = [kyiv(x.get('successfully_pulled_at') or '') for x in ads]
