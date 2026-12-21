@@ -21,6 +21,7 @@ MODEL = os.environ.get('LLM_MODEL') or R.CFG.get('llm_model', 'claude-sonnet-5-5
 WEB = os.environ.get('LLM_WEB', '1') != '0'
 LIMIT_BUYER = int(R.CFG.get('llm_daily_limit', 25))
 LIMIT_HEAD = int(R.CFG.get('llm_daily_limit_head', 100))
+BAN_GAP = float(R.CFG.get('ban_digest_h', 3)) * 3600          # further bans of the day: one digest per buyer per BAN_GAP
 TTL = 10 * 60                       # AIO data cache, seconds (refreshed in the background)
 HEADC = str(R.CFG['head_chat'])
 client = anthropic.Anthropic()
@@ -471,6 +472,8 @@ def on_start(chat, fr, n):
             SS.setdefault('watchers', {})[u] = int(chat); SS['unmatched'].pop(chat, None); DIRTY[0] = 'now'
         return welcome_watcher(chat, u)
     if n:
+        with SS_LOCK:
+            if (SS.get('blocked') or {}).pop(str(chat), None): DIRTY[0] = 'now'      # pressed Start again → unblocked
         return send(chat, f"✅ Привіт, {R.esc(n)}! Сюди приходять алерти по твоїх кампаніях в AIO.\n\n" + MENU_SRV, R.KB)
     m = R.match_buyer(fr.get('username'), full)
     if m:
@@ -500,6 +503,18 @@ def resolve_unmatched():
             out.append((chat, n, u, full))
     return out
 
+def wait_note(chat):
+    """short «thinking» note while AI-Andrii answers (deleted when the answer is sent)"""
+    try:
+        r = R.tg('sendMessage', chat_id=chat, text="⏳ Рахую на твоїх цифрах — відповідь до хвилини…")
+        return (r.get('result') or {}).get('message_id')
+    except Exception: return None
+
+def drop_note(chat, mid):
+    if mid:
+        try: R.tg('deleteMessage', chat_id=chat, message_id=mid)
+        except Exception: pass
+
 def handle(m):
     ch = m.get('chat') or {}; fr = m.get('from') or {}
     if ch.get('type') != 'private' or fr.get('is_bot'): return
@@ -527,15 +542,18 @@ def handle(m):
         return
     if not ack:                                     # short replies like «так», «ок», «дякую» don't use up the daily limit
         with SS_LOCK: day[chat] = day.get(chat, 0) + 1
+    hold = wait_note(chat) if not ack else None     # 21.12: buyers wrote «ти тут? довго ще?» while AI was thinking
     with Typing(chat):
         try:
             CACHE.get()
             ans = ask_llm(chat, n, head, text)
         except Exception as e:
             traceback.print_exc()
+            drop_note(chat, hold)
             if not ack:
                 with SS_LOCK: day[chat] -= 1
             return send(chat, "⚠️ Зараз не вийшло відповісти (сервіс AI недоступний). Спробуй за кілька хвилин або скористайся кнопками.", R.KB_SMALL)
+    drop_note(chat, hold)
     with SS_LOCK:
         if SS['qlog'] and SS['qlog'][-1].get('q') == 'llm': SS['qlog'][-1]['c'] = LAST_COST.get(chat)
     left = lim - day.get(chat, 0)
@@ -544,6 +562,7 @@ def handle(m):
 def handle_watcher(chat, w, text):
     if text.split('@')[0] == '/start': return welcome_watcher(chat, w)
     role = role_of(w); kbw = None if role in ('pm', 'mentor') else KB_D if role == 'designer' else KB_W
+    if role == 'designer' and text.split('@')[0] in ('/stat', '/my', '/mycreos'): text = '🎨 Мої креативи'   # 21.12: designers type /stat (went to AI)
     if role == 'designer' and text.startswith('🎨 Мої креативи'):
         days = 30 if '30' in text else 7
         with SS_LOCK: SS['qlog'].append({'d': str(R.TODAY), 'h': R.LNOW.hour, 'n': 'W:' + w, 'q': 'mycreos'}); DIRTY[0] = True
@@ -626,7 +645,7 @@ def main():
     # pwa_loop is off: the 7-day prelanding slice is tens of MB of JSON — keeping it warm likely ran the server out of memory (outages 17–18.12). 🧩 PWA is computed on request.
     def route_buyer(n, text):
         """same routing as the hourly run: buyer's chats, coach/team lead copy (👁), newbie copy to heads (👶)"""
-        chats = {str(c) for c in (SS.get('chats') or {}).get(n, [])} | {str(c) for c in R.buyer_chats(n)}
+        chats = set(R.live_chats(sorted({str(c) for c in (SS.get('chats') or {}).get(n, [])} | {str(c) for c in R.buyer_chats(n)}), SS.get('blocked') or {}))
         for c in chats: send(c, text)
         for u, w in (R.CFG.get('watchers') or {}).items():
             if w.get('role') != 'mentor' or n not in (w.get('buyers') or []) or n == w.get('self'): continue
@@ -649,12 +668,27 @@ def main():
                     ads2 = CACHE.qd.ads2 if CACHE.qd is not None else ()
                     with SS_LOCK: sent = set(map(str, SS.get('bans_sent') or []))
                     msgs, _ = R.ban_messages(accs, ads2, since, sent)
+                    # 21.12: first ban of the day and mass bans — at once; further bans — one digest per buyer every 3 h
+                    with SS_LOCK: bl = SS.setdefault('ban_last', {}); bq = SS.setdefault('ban_q', {})
                     for n, (txt, ids) in msgs.items():
                         if n not in R.BUY: continue
-                        route_buyer(n, txt)
+                        urgent = 'Масовий бан' in txt or (bl.get(n) or {}).get('d') != str(R.TODAY)
                         with SS_LOCK:
+                            if urgent: bl[n] = {'d': str(R.TODAY), 't': time.time()}
+                            else:
+                                q = bq.setdefault(n, {'since': since.isoformat(), 'ids': []}); q['ids'] += ids
+                                if R.kyiv(q['since']) > since: q['since'] = since.isoformat()
                             SS['bans_sent'] = (SS.get('bans_sent') or []) + ids; SS['bans_sent'] = SS['bans_sent'][-3000:]; DIRTY[0] = 'now'
-                        log('fast bans', n, len(ids))
+                        if urgent: route_buyer(n, txt)
+                        log('fast bans', n, len(ids), 'now' if urgent else 'queued')
+                    with SS_LOCK: sent_all = set(map(str, SS.get('bans_sent') or []))
+                    for n, q in list(bq.items()):
+                        if time.time() - (bl.get(n) or {}).get('t', 0) < BAN_GAP: continue
+                        m2, _ = R.ban_messages(accs, ads2, R.kyiv(q['since']) - dt.timedelta(minutes=5), sent_all - set(map(str, q['ids'])))
+                        if n in m2 and n in R.BUY:
+                            route_buyer(n, m2[n][0].replace('🚫 <b>Бани:', '🚫 <b>Бани за останні години:', 1))
+                        with SS_LOCK: bl[n] = {'d': str(R.TODAY), 't': time.time()}; bq.pop(n, None); DIRTY[0] = 'now'
+                        log('bans digest', n, len(q['ids']))
             except Exception: traceback.print_exc()
             time.sleep(600)
     threading.Thread(target=bans_loop, daemon=True).start()

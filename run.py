@@ -302,7 +302,17 @@ def weekly_tips():
 def buyer_chats(name):
     c = (S.get('chats') or {}).get(name) or BUY.get(name, {}).get('chat')
     if not c: return []
-    return [str(x) for x in (c if isinstance(c, list) else [c])]
+    return live_chats([str(x) for x in (c if isinstance(c, list) else [c])], (globals().get('SRV') or {}).get('blocked') or {})
+
+def live_chats(chats, extra_blocked=None):
+    """21.12: skip a chat that blocked the bot (in the last 7 days) when the buyer has another working chat; retried after 7 days"""
+    cut = str(TODAY - dt.timedelta(days=7)); bl = set()
+    for src in (S.get('blocked') or {}, extra_blocked or {}):
+        for c, v in src.items():
+            d = v.get('d') if isinstance(v, dict) else v
+            if (d or '') >= cut: bl.add(str(c))
+    ok = [c for c in chats if str(c) not in bl]
+    return ok or chats
 
 def send_to_buyer(name, text):
     copy_creo(name, text)
@@ -495,7 +505,8 @@ def be_for(n, camp_name):
 
 # ---------------- HOURLY: packs today ----------------
 def hourly_packs(ads, ads2=()):
-    Y = {}                                                 # yesterday per pack (ads2 = yesterday+today minus today)
+    S['drain_pend'] = {k: v for k, v in (S.get('drain_pend') or {}).items() if v.get('d') == str(TODAY)}
+    Y = {}                                                # yesterday per pack (ads2 = yesterday+today minus today)
     for x in list(ads2) + [dict(x, _neg=1) for x in ads]:
         n = (x.get('owner') or {}).get('name'); k = ((x.get('facebook_adset') or {}).get('name') or '?').strip()
         s_ = -1 if x.get('_neg') else 1; y = Y.setdefault((n, k), [0, 0])
@@ -536,6 +547,12 @@ def hourly_packs(ads, ads2=()):
             elif be_cpl and cpl >= TH['be_hi'] * be_cpl and d['ms'] >= TH['drain_ms'] and not (Y.get((n, k), [0])[0] >= 50 and Y[(n, k)][1] * CFG.get('creo_factor', 1.12) >= Y[(n, k)][0]):
                 why = 'дорогі реги' if be_cpl and cpl >= TH['be_hi'] * be_cpl else 'реги не купують'
                 if pv < TH['pois'] and be_cpl and cpl >= TH['be_hi'] * be_cpl: why = 'дорогі реги і мало покупок'
+                # 21.12: ⚡ only when the pack is still draining at the next hourly check (2 checks in a row) — fewer cuts of packs that recover
+                pend = S.setdefault('drain_pend', {}); pk = f"{n}|{k}"
+                first = pend.get(pk)
+                if not first or first.get('d') != str(TODAY) or (NOW - dt.datetime.fromisoformat(first['t'])).total_seconds() < 1800:
+                    if not first or first.get('d') != str(TODAY): pend[pk] = {'d': str(TODAY), 't': NOW.isoformat(timespec='minutes'), 'ms': round(d['ms'])}
+                    continue
                 if once(f"drain:{n}:{k}"):
                     alog('drain', n, k, ms=d['ms'], r=d['r'], p=d['p'], rev=d['rev'], cpl=cpl, be=be_cpl, pv=pv)
                     S.setdefault('drains', {})[f"{n}|{k}"] = {'t': NOW.isoformat(timespec='minutes'), 'ms': round(d['ms']), 'd': str(TODAY)}
@@ -1007,9 +1024,24 @@ def hourly_rejects(ads):
         if not seed: byb.setdefault(n, []).append(x)
     S['rej_seeded'] = True
     S['rej'] = {k: v for k, v in seen.items() if (TODAY - dt.date.fromisoformat(v)).days <= 7}
+    # 21.12: ads spending ≥ rej_now ($150) today — at once; the rest — one digest at 11:00 and 18:00
+    RQ = S.setdefault('rej_q', {})
+    def rline(x): return f"• <code>{esc(((x.get('facebook_adset') or {}).get('name') or '?')[:40])}</code> · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i> · сьогодні {money(x.get('spend'))} · {mv(x,'p')} пок."
     for n, lst in byb.items():
-        lines = [f"• <code>{esc(((x.get('facebook_adset') or {}).get('name') or '?')[:40])}</code> · №{esc(((x.get('_identity') or {}).get('name') or '?')[:15])} — <i>{esc(x.get('status'))}</i> · сьогодні {money(x.get('spend'))} · {mv(x,'p')} пок." for x in sorted(lst, key=lambda x: -(x.get('spend') or 0))[:12]]
-        send_to_buyer(n, f"🚷 <b>Реджект / With Issues: {len(lst)}</b> · {esc(n)}\n👉 <b>Якщо це топові пачки — перезалий або подай апеляцію</b>, поки не впали обсяги\n<blockquote expandable><b>Оголошення</b>\n" + '\n'.join(lines) + "</blockquote>")
+        big = [x for x in lst if (x.get('spend') or 0) >= TH.get('rej_now', 150)]
+        RQ.setdefault(n, []).extend([[x.get('spend') or 0, rline(x)] for x in lst if x not in big])
+        if big:
+            lines = [rline(x) for x in sorted(big, key=lambda x: -(x.get('spend') or 0))[:12]]
+            send_to_buyer(n, f"🚷 <b>Реджект / With Issues: {len(big)}</b> · {esc(n)}\n👉 <b>Якщо це топові пачки — перезалий або подай апеляцію</b>, поки не впали обсяги\n<blockquote expandable><b>Оголошення</b>\n" + '\n'.join(lines) + "</blockquote>")
+    slot = max([h for h in TH.get('rej_slots', [11, 18]) if LNOW.hour >= h], default=None)
+    sk = f"{TODAY}-{slot}" if slot is not None else None
+    if sk and S.get('rej_slot') != sk:
+        S['rej_slot'] = sk
+        for n, q in list(RQ.items()):
+            if not q: continue
+            q.sort(key=lambda z: -z[0])
+            send_to_buyer(n, f"🚷 <b>Реджект / With Issues: {len(q)}</b> · {esc(n)} · <i>зведення на {LNOW:%H:%M}</i>\n👉 Якщо серед них топові — перезалий або подай апеляцію\n<blockquote expandable><b>Оголошення</b>\n" + '\n'.join(l for _, l in q[:15]) + (f"\n… ще {len(q) - 15}" if len(q) > 15 else '') + "</blockquote>")
+        S['rej_q'] = {}
     # designers: rejects of creatives signed with their code
     byd = {}
     for n, lst in byb.items():
@@ -1075,7 +1107,14 @@ def hourly_react(ads):
 def hourly_drain_reminders(ads):
     P = agg_rows(ads, lambda x: ((x.get('facebook_adset') or {}).get('name') or '?').strip())
     dr = S.get('drains', {})
+    esc_lines = []                                         # 21.12: ⚡ ignored (still spending after the alert) → one line to the head
     for key, info in list(dr.items()):
+        if info.get('d') == str(TODAY) and info.get('rem') and not info.get('hd'):
+            n, k = key.split('|', 1); d = P.get((n, k))
+            if d and d['ms'] - info['ms'] >= TH.get('ignore_add', 50) and roi(d['rev'], d['ms']) <= TH['drain_roi'] \
+               and (NOW - dt.datetime.fromisoformat(info['t'])).total_seconds() >= 3 * 3600:
+                info['hd'] = 1
+                esc_lines.append(f"• <b>{esc(n)}</b> · <code>{esc(k[:50])}</code> — ⚡ о {kyiv(info['t']):%H:%M}, після нього ще <b>{money(d['ms'] - info['ms'])}</b> · ROI {pct(roi(d['rev'], d['ms']))}")
         if info.get('d') != str(TODAY): dr.pop(key, None); continue
         n, k = key.split('|', 1)
         d = P.get((n, k))
@@ -1084,6 +1123,8 @@ def hourly_drain_reminders(ads):
         if d['ms'] >= info['ms'] + 50 and roi(d['rev'], d['ms']) <= TH['drain_roi']:
             info['rem'] = 1
             send_to_buyer(n, f"🔁 <b>Нагадування: пачка все ще зливає</b> · {esc(n)}\n📦 <b>{esc(k)}</b>\n💸 з моменту алерту о {kyiv(info['t']):%H:%M} витрачено ще {money(d['ms'] - info['ms'])} (разом {money(d['ms'])}) · ROI {pct(roi(d['rev'], d['ms']))}\n👉 Ріж або перевір, що з нею")
+    if esc_lines:
+        OUT.append((str(CFG['head_chat']), f"🙈 <b>⚡ проігнорували: {len(esc_lines)}</b> <i>(після алерту й нагадування пачка далі зливає)</i>\n" + '\n'.join(esc_lines) + "\n👉 Напиши баєру або виріж сам"))
 
 def hourly_launch_verdict(ads2):
     """🧪 verdict ~24 h after a new pack was created (packs created 24–48 h ago)"""
@@ -1102,6 +1143,7 @@ def hourly_launch_verdict(ads2):
         if cpl is None: v, tip = '🔴', 'жодної реги — ріж або міняй креативи'
         elif roi(d['rev'] * CFG.get('creo_factor', 1.12), d['ms']) >= 15 and d['p'] >= 3: v, tip = '🟢', 'в плюсі з урахуванням дольотів (3+ покупки) — тримай, можна масштабувати'
         elif be and cpl <= TH['be_lo'] * be[0] and pv >= 0.1: v, tip = '🟡', 'реги дешевші за беззбиткову, але покупок ще мало — рано, тримай ще день'
+        elif be and cpl <= be[0]: v, tip = '🟡', 'реги не дорожчі за беззбиткову, покупок поки мало — дай ще день, дивись approve'   # 21.12: 🔴 on cheap regs were right 1 of 5
         elif (be and cpl >= 1.2 * be[0]) or pv < 0.05: v, tip = '🔴', 'дорогі реги або мало покупок — ріж або переробляй'
         else: v, tip = '🟡', 'на межі — дай ще день і дивись на CPL та approve'
         alog('launch', n, k, v=v, ms=d['ms'], r=d['r'], p=d['p'], rev=d['rev'], be=(be[0] if be else None))
