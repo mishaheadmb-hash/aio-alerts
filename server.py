@@ -623,6 +623,35 @@ def main():
         if n is None: welcome_watcher(chat, u); continue
         send(chat, f"✅ Привіт, {R.esc(n)}! Знайшов тебе — тепер сюди приходять алерти по твоїх кампаніях в AIO.\n\n" + MENU_SRV, R.KB)
         for h in R.HEADS: send(h, f"✅ <b>{R.esc(n)}</b> підключився до бота (@{R.esc(u)}, «{R.esc(full)}»)")
+    def hourly_loop():                                # the hourly check (run.py) runs here at :08 — no scheduled session, nothing to block it
+        last, err_at = None, 0
+        while True:
+            time.sleep(20)
+            now = dt.datetime.now(R.KYIV)
+            if now.minute < 8 or now.minute > 30 or last == now.strftime('%Y%m%d%H'): continue
+            last = now.strftime('%Y%m%d%H')
+            t0 = time.time()
+            with SS_LOCK: SS['hourly'] = {'start': now.strftime('%d.%m %H:%M'), 'state': 'running'}; DIRTY[0] = 'now'
+            try:
+                p = subprocess.run([sys.executable, os.path.join(BASE, 'run.py'), os.path.join(BASE, 'config_public.json'), SEC],
+                                   cwd=BASE, capture_output=True, text=True, timeout=55 * 60)
+                out = (p.stdout or '').strip().splitlines()
+                tail = out[-1] if out else ''
+                ok = tail.startswith('OK:')
+                why = '' if ok else (((p.stderr or '').strip().splitlines() or [f'код {p.returncode}'])[-1])[:200]
+            except subprocess.TimeoutExpired:
+                ok, tail, why = False, '', 'не завершилась за 55 хв — AIO відповідає дуже повільно'
+            except Exception as e:
+                ok, tail, why = False, '', str(e)[:200]
+            log('hourly check', f'{time.time() - t0:.0f}s', tail or why)
+            with SS_LOCK:
+                SS['hourly'] = {'start': now.strftime('%d.%m %H:%M'), 'state': 'ok' if ok else 'fail', 'sec': round(time.time() - t0),
+                                'tail': (tail or why)[:200], 'log': '\n'.join(((p.stdout or '').splitlines() if 'p' in locals() and hasattr(p, 'stdout') else [])[-15:])[-1500:]}
+                DIRTY[0] = 'now'
+            if not ok and time.time() - err_at > 3 * 3600:
+                err_at = time.time()
+                send(HEADC, f"⚠️ Алертинг AIO: перевірка о {now:%H:%M} не відпрацювала ({R.esc(why)}). Наступна — за годину.")
+    threading.Thread(target=hourly_loop, daemon=True).start()
     try: CACHE.get()
     except Exception: traceback.print_exc()
     def hourly_busy():                                # the hourly check (:08, ~20-30 min) needs AIO's 3 parallel slots: heavy background refreshes wait
@@ -690,35 +719,6 @@ def main():
             except Exception: traceback.print_exc()
             time.sleep(600)
     threading.Thread(target=bans_loop, daemon=True).start()
-    def hourly_loop():                                # the hourly check (run.py) runs here at :08 — no scheduled session, nothing to block it
-        last, err_at = None, 0
-        while True:
-            time.sleep(20)
-            now = dt.datetime.now(R.KYIV)
-            if now.minute < 8 or now.minute > 30 or last == now.strftime('%Y%m%d%H'): continue
-            last = now.strftime('%Y%m%d%H')
-            t0 = time.time()
-            with SS_LOCK: SS['hourly'] = {'start': now.strftime('%d.%m %H:%M'), 'state': 'running'}; DIRTY[0] = 'now'
-            try:
-                p = subprocess.run([sys.executable, os.path.join(BASE, 'run.py'), os.path.join(BASE, 'config_public.json'), SEC],
-                                   cwd=BASE, capture_output=True, text=True, timeout=55 * 60)
-                out = (p.stdout or '').strip().splitlines()
-                tail = out[-1] if out else ''
-                ok = tail.startswith('OK:')
-                why = '' if ok else (((p.stderr or '').strip().splitlines() or [f'код {p.returncode}'])[-1])[:200]
-            except subprocess.TimeoutExpired:
-                ok, tail, why = False, '', 'не завершилась за 55 хв — AIO відповідає дуже повільно'
-            except Exception as e:
-                ok, tail, why = False, '', str(e)[:200]
-            log('hourly check', f'{time.time() - t0:.0f}s', tail or why)
-            with SS_LOCK:
-                SS['hourly'] = {'start': now.strftime('%d.%m %H:%M'), 'state': 'ok' if ok else 'fail', 'sec': round(time.time() - t0),
-                                'tail': (tail or why)[:200], 'log': '\n'.join(((p.stdout or '').splitlines() if 'p' in locals() and hasattr(p, 'stdout') else [])[-15:])[-1500:]}
-                DIRTY[0] = 'now'
-            if not ok and time.time() - err_at > 3 * 3600:
-                err_at = time.time()
-                send(HEADC, f"⚠️ Алертинг AIO: перевірка о {now:%H:%M} не відпрацювала ({R.esc(why)}). Наступна — за годину.")
-    threading.Thread(target=hourly_loop, daemon=True).start()
     def cache_loop():                                 # keep data fresh even when nobody asks (answers never wait for a stale cache)
         while True:
             time.sleep(300)
