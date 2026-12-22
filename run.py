@@ -578,7 +578,9 @@ def hourly_bans(accs, ads2=()):
     since = kyiv(S['lr']) if S.get('lr') else NOW.astimezone(KYIV) - dt.timedelta(hours=1, minutes=10)
     skip = set(map(str, (SRV.get('bans_sent') or [])))          # already sent by the bot server's 10-minute check
     msgs, pay = ban_messages(accs, ads2, since - dt.timedelta(minutes=5), skip, track_unsettled=True)
+    if SERVER: msgs = {}                                         # the bot server sends bans every 10 min — sending here too made duplicates
     for n, (txt, ids) in msgs.items():
+        S['bans_hr'] = ((S.get('bans_hr') or []) + list(ids))[-3000:]
         if n in pay: txt += f"\n\n💳 <b>Не пройшла оплата: {len(pay[n])}</b>\n" + '\n'.join(pay.pop(n)) + "\n👉 Перевір картку / погаси борг"
         send_to_buyer(n, txt)
     for n, lst in pay.items():
@@ -613,7 +615,7 @@ def ban_messages(accs, ads2, since, skip=(), track_unsettled=False):
             if aid not in uns:
                 uns.append(aid); S['uns'][n] = uns[-40:]
                 if S.get('lr') and not new_buyer:
-                    pay.setdefault(n, []).append(f"• {esc(ident.get('name') or '')} · профіль «{esc(prof)}» · всього витрачено {money(life(a) or a.get('spend'))}")
+                    pay.setdefault(n, []).append(f"• <b>{esc(ident.get('name') or '')}</b> · ID <code>{esc(str(ident.get('id') or a.get('facebook_id') or ''))}</code> · профіль «{esc(prof)}» · всього витрачено {money(life(a) or a.get('spend'))}")
     msgs = {}
     for n, lst in byb.items():
         lst.sort(key=lambda z: z[0])
@@ -621,7 +623,7 @@ def ban_messages(accs, ads2, since, skip=(), track_unsettled=False):
         for x in lst: profs[x[4]] = profs.get(x[4], 0) + 1
         mass = [p for p, c in profs.items() if c >= TH['mass_ban']]
         def bl(t, nm, rs, sp, p, cm, _id=None):
-            s_ = f"• <code>{esc(str(nm))}</code> · «{esc(p)}» · {t:%H:%M} · {esc(rs) if rs and rs != 'None' else 'причина не вказана'} · всього <b>{money(sp)}</b>"
+            s_ = f"• <b>{esc(str(nm))}</b> · ID <code>{esc(str(_id or ''))}</code> · «{esc(p)}» · {t:%H:%M} · {esc(rs) if rs and rs != 'None' else 'причина не вказана'} · всього <b>{money(sp)}</b>"
             if cm: s_ += "\n   РК: " + ', '.join(f"<code>{esc(c[:80])}</code>" for c in cm[:3]) + (f" +{len(cm) - 3}" if len(cm) > 3 else '')
             return s_
         txt = f"🚫 <b>Бани: {len(lst)}</b> · {esc(n)} · <i>{lst[-1][0]:%H:%M}</i>"
@@ -1176,7 +1178,7 @@ def hourly_balance(accs):
         except Exception: continue
         day = (a.get('spend') or 0) / 2
         if day >= 30 and bal < day and once(f"bal:{a.get('facebook_id')}"):
-            send_to_buyer(n, f"💳 <b>На кабінеті закінчується баланс</b> · {esc(n)}\n📍 {esc((a.get('_identity') or {}).get('name') or '')}\n💰 залишок ${bal:.2f} при витратах ~{money(day)}/день\n👉 Поповни, поки реклама не зупинилась")
+            send_to_buyer(n, f"💳 <b>На кабінеті закінчується баланс</b> · {esc(n)}\n📍 {esc((a.get('_identity') or {}).get('name') or '')} · ID <code>{esc(str((a.get('_identity') or {}).get('id') or a.get('facebook_id') or ''))}</code>\n💰 залишок ${bal:.2f} при витратах ~{money(day)}/день\n👉 Поповни, поки реклама не зупинилась")
 
 def hourly_offer_stopped():
     """🛑 offer stopped converting team-wide (event time, today vs 7 days)"""

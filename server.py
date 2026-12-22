@@ -662,11 +662,9 @@ def main():
                 R.refresh_time()
                 accs = R.fbtable('Facebook\\AdAccounts', str(R.TODAY - dt.timedelta(days=1)), str(R.TODAY), 1, [], max_pages=25)
                 if accs:
-                    lr = R.S.get('lr')
-                    since = R.NOW.astimezone(R.KYIV) - dt.timedelta(hours=3)
-                    if lr: since = max(since, R.kyiv(lr) - dt.timedelta(minutes=5))
+                    since = R.NOW.astimezone(R.KYIV) - dt.timedelta(hours=3)          # the server is the only sender of bans; dedup by account id
                     ads2 = CACHE.qd.ads2 if CACHE.qd is not None else ()
-                    with SS_LOCK: sent = set(map(str, SS.get('bans_sent') or []))
+                    with SS_LOCK: sent = set(map(str, SS.get('bans_sent') or [])) | set(map(str, R.S.get('bans_hr') or []))
                     msgs, _ = R.ban_messages(accs, ads2, since, sent)
                     # 21.12: first ban of the day and mass bans — at once; further bans — one digest per buyer every 3 h
                     with SS_LOCK: bl = SS.setdefault('ban_last', {}); bq = SS.setdefault('ban_q', {})
