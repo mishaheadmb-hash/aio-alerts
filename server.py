@@ -698,6 +698,7 @@ def main():
             if now.minute < 8 or now.minute > 30 or last == now.strftime('%Y%m%d%H'): continue
             last = now.strftime('%Y%m%d%H')
             t0 = time.time()
+            with SS_LOCK: SS['hourly'] = {'start': now.strftime('%d.%m %H:%M'), 'state': 'running'}; DIRTY[0] = 'now'
             try:
                 p = subprocess.run([sys.executable, os.path.join(BASE, 'run.py'), os.path.join(BASE, 'config_public.json'), SEC],
                                    cwd=BASE, capture_output=True, text=True, timeout=55 * 60)
@@ -710,6 +711,10 @@ def main():
             except Exception as e:
                 ok, tail, why = False, '', str(e)[:200]
             log('hourly check', f'{time.time() - t0:.0f}s', tail or why)
+            with SS_LOCK:
+                SS['hourly'] = {'start': now.strftime('%d.%m %H:%M'), 'state': 'ok' if ok else 'fail', 'sec': round(time.time() - t0),
+                                'tail': (tail or why)[:200], 'log': '\n'.join(((p.stdout or '').splitlines() if 'p' in locals() and hasattr(p, 'stdout') else [])[-15:])[-1500:]}
+                DIRTY[0] = 'now'
             if not ok and time.time() - err_at > 3 * 3600:
                 err_at = time.time()
                 send(HEADC, f"⚠️ Алертинг AIO: перевірка о {now:%H:%M} не відпрацювала ({R.esc(why)}). Наступна — за годину.")
